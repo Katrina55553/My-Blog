@@ -22,10 +22,13 @@ assert(fs.existsSync(path.join(dist, '404.html')), 'custom 404 page was not buil
 
 const canonicalRedirectSource = '^/[^.]*[^/]$';
 const canonicalRedirect = new RegExp(canonicalRedirectSource);
-const nginx = fs.readFileSync(path.join(root, 'nginx.conf'), 'utf8');
-const hostNginx = fs.readFileSync(path.join(root, 'host-nginx.conf'), 'utf8');
-assert(nginx.includes(`location ~ ${canonicalRedirectSource}`), 'container nginx has an unsafe canonical redirect');
-assert(hostNginx.includes(`$uri ~ ${canonicalRedirectSource}`), 'host nginx has an unsafe canonical redirect');
+const nginx = fs.readFileSync(path.join(root, 'deploy', 'nginx.conf'), 'utf8');
+assert(nginx.includes(`$uri ~ ${canonicalRedirectSource}`), 'nginx has an unsafe canonical redirect');
+assert(nginx.includes('root /var/www/my-blog/current;'), 'nginx must serve the active release');
+assert(nginx.includes('error_page 404 /404.html;'), 'nginx must serve the custom 404 page');
+assert(nginx.includes('location ^~ /umami/'), 'Umami requests must bypass static routing');
+assert(nginx.includes('location ^~ /api/views/') && nginx.includes('limit_req zone=blog_views'),
+  'readership proxy must remain restricted');
 
 for (const url of ['/404.html', '/robots.txt', '/sitemap-0.xml', '/search.json', '/og-image.png', '/']) {
   assert(!canonicalRedirect.test(url), `static URL would be redirected: ${url}`);

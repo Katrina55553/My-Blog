@@ -27,7 +27,7 @@ npx astro check      # TypeScript 类型检查
 3. `npm run build` — 保证站点可成功构建
 4. `node scripts/verify-build.cjs` — 路由、图片、字体分片、搜索首屏与资源预算
 
-修改部署逻辑时另运行 `npm run verify:deploy`，使用真实 Bash 脚本和模拟 Docker/HTTP 命令验证成功和失败回滚。Windows 可用 `BASH_PATH` 指定 Git Bash。CI 会执行以上校验。
+修改部署逻辑时另运行 `npm run verify:deploy`，在临时目录中运行真实 Bash 打包与发布脚本，模拟提权和 HTTPS 响应，验证版本切换、配置恢复与失败回滚。Windows 可用 `BASH_PATH` 指定 Git Bash。CI 会执行以上校验。
 
 ## 技术栈要点
 
@@ -117,18 +117,17 @@ description: 文章摘要
 
 ## 部署
 
-### Docker 多阶段构建
+### 宿主机 Nginx
 
-- **阶段 1**：`node:22-alpine` → `npm ci` → `npm run build`，产出 `/app/dist`
-- **阶段 2**：`nginx:alpine` → 复制 `dist` 与静态 `nginx.conf`
-
-上述 `Dockerfile` 用于本地源码构建。生产 CI 使用 `Dockerfile.runtime` 将已经验证的同一份 `dist/` 和 `nginx.conf` 打包成镜像，服务器只加载镜像。
+`deploy/nginx.conf` 合并了 HTTPS、静态站点、缓存与统计代理配置。站点根目录 `/var/www/my-blog/current` 是软链接，指向 `releases/<提交号>.<随机串>/dist`。构建和校验在 CI 中完成，服务器只处理静态发布包。
 
 ### Nginx 路由规则
 
 | 路径 | 缓存策略 |
 |------|----------|
 | `/_astro/*` | 1 年，immutable（打包哈希文件名） |
+| `/images/*` 及常见图片 | 30 天，public |
+| `/umami/*` | 反代到本机 Umami |
 | `/sitemap*` `/robots*` `/rss*` | 1 小时，public |
 | 固定的 `/api/views/websites/.../metrics` | 宿主机 nginx 限速后反代到本机只读统计代理 |
 | 其他 HTML | 不缓存（内容更新即时生效） |
@@ -137,14 +136,10 @@ description: 文章摘要
 
 ### GitHub Actions 部署流程
 
-push main → 行为校验、类型检查、构建与产物校验 → 部署回滚模拟测试 → 将精确 dist 打包成镜像并生成 SHA-256 健康清单 → 镜像产物与完整 Git bundle 经 SCP 到服务器 → 核对 bundle/镜像提交号 → 临时端口预检 → 替换容器并验证内容 → 同步 Nginx 并验证本机 HTTPS
-
-- 服务器路径：`~/My-Blog`，容器仅映射 `127.0.0.1:8080`
-- Secrets：`SERVER_HOST`、`SERVER_USER`、`SERVER_SSH_KEY`
-- 服务器部署时无需访问 GitHub、安装 npm 依赖或重新构建；部署结束清理临时传输文件
-- workflow 使用 `deploy-production` concurrency 组，同组部署按顺序运行
-- `scripts/deploy-release.sh` 保存旧镜像并验证关键页面及直接资源的实际内容；切换后失败会恢复旧镜像和 Nginx 配置，外层部署脚本恢复原工作区提交
-- Compose 使用 `my-blog:current`，上一镜像保留为 `my-blog:previous`；服务器切换与回滚均禁止 build/pull
+- `.github/workflows/deploy.yml` 在推送 `main`、手动运行和每日北京时间 03:17 触发，使用 `deploy-production` 并发组。Secrets 为 `SERVER_HOST`、`SERVER_USER`、`SERVER_SSH_KEY`。
+- `npm run verify` 和 `npm run verify:deploy` 通过后，`deploy/health-manifest.cjs` 生成关键页面和直接资源的 SHA-256 清单。工作流将同一份 `dist/`、完整文件清单、健康清单、提交号、站点配置和发布脚本打包为 `site.tar.gz`。单独重跑部署任务时复用原构建产物和摘要。
+- SCP 上传后先核对压缩包摘要，再解压并运行 `deploy/release.sh`。服务器无需源码仓库、Node.js 或容器运行时。发布时通过 `flock` 互斥，校验提交号和暂存文件后原子替换 `current`。仅在站点配置或启用链接变化时备份、校验并重载 Nginx。
+- 本机 HTTPS 内容校验失败时，恢复旧版本和站点配置，并复查恢复结果。首次迁移前保留旧服务，避免失去回滚目标。成功后保留 `current` 和 `previous` 对应的两个版本。首次安装和权限要求见 `README.md`。
 
 ## 工作流
 

@@ -1,7 +1,0 @@
-services:
-  blog:
-    image: my-blog:current
-    build: .
-    ports:
-      - "127.0.0.1:8080:80"
-    restart: unless-stopped

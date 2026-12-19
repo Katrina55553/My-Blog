@@ -3,7 +3,7 @@
 [![GitHub](https://img.shields.io/badge/GitHub-Katrina55553/My--Blog-181717?logo=github)](https://github.com/Katrina55553/My-Blog)
 [![Blog](https://img.shields.io/badge/Blog-blog.cogod.cn-00adb5?logo=google-chrome)](https://blog.cogod.cn)
 
-基于 [Astro](https://astro.build) 的个人博客，记录技术笔记与算法题解。使用 TypeScript + Tailwind CSS v4，Markdown 文章在构建时生成静态页面，通过 Docker + Nginx 部署。
+基于 [Astro](https://astro.build) 的个人博客，记录技术笔记与算法题解。使用 TypeScript + Tailwind CSS v4，Markdown 文章在构建时生成静态页面，由宿主机 Nginx 直接提供静态文件。
 
 ## 特性
 
@@ -32,7 +32,6 @@
 ![Sharp 0.35.3](https://img.shields.io/badge/Sharp-0.35.3-99CC00?style=flat)
 ![Umami Analytics 自托管](https://img.shields.io/badge/Umami-self--hosted-000000?style=flat)
 
-![Docker](https://img.shields.io/badge/Docker-%E2%9C%93-2496ED?style=flat)
 ![Nginx](https://img.shields.io/badge/Nginx-%E2%9C%93-009639?style=flat)
 ![GitHub Actions CI/CD](https://img.shields.io/badge/GitHub_Actions-CI%2FCD-2088FF?style=flat)
 
@@ -41,21 +40,19 @@
 ```text
 .
 ├── .github/workflows/deploy.yml # main 分支校验与自动部署
+├── deploy/
+│   ├── nginx.conf              # 宿主机 HTTPS、静态路由、缓存与统计代理
+│   ├── health-manifest.cjs     # 生成关键页面和资源的校验清单
+│   └── release.sh              # 原子切换、HTTPS 校验与失败回滚
+├── public/                     # 原样发布的静态文件
 ├── scripts/
 │   ├── import-post.cjs          # 导入 Obsidian 文章与图片
 │   ├── compress-images.cjs      # PNG 图片压缩工具
 │   ├── verify-build.cjs         # 构建产物校验
 │   ├── test-import-post.cjs     # 导入 CLI 隔离测试
-│   ├── verify-view-counter.cjs # 阅读量模块行为校验
-│   ├── deploy-health-manifest.cjs # 生成部署资源校验清单
-│   ├── deploy-release.sh       # 镜像切换、HTTP 校验与回滚
+│   ├── verify-view-counter.cjs  # 阅读量模块行为校验
 │   └── test-deploy.cjs         # 部署与回滚模拟测试
 ├── astro.config.mjs            # 站点地址、Markdown 插件与图片配置
-├── Dockerfile                  # Node.js 构建 → Nginx 静态服务
-├── Dockerfile.runtime          # CI 将已验证的 dist 打包为运行镜像
-├── docker-compose.yml          # 容器编排（127.0.0.1:8080）
-├── nginx.conf                  # 容器内路由、缓存与 gzip
-├── host-nginx.conf             # 宿主机 HTTPS 与统计服务反向代理
 └── src/
     ├── assets/images/          # Markdown 本地图片
     ├── content/
@@ -88,7 +85,7 @@
 
 ## 本地开发
 
-使用 Node.js 22（与 Docker 和 GitHub Actions 一致）及 npm，在项目根目录运行：
+使用 Node.js 22（与 GitHub Actions 一致）及 npm，在项目根目录运行：
 
 ```bash
 npm ci
@@ -109,7 +106,7 @@ npm run dev
 
 提交前运行 `npm run verify`，会检查导入保护、共享阅读量缓存、生成路由、404 页面、社交分享图片、图片优化与资源预算。预算包括 CSS 原始体积 320 KiB、gzip 后 112 KiB、每个中文字体分片 64 KiB，以及搜索 HTML 48 KiB。字符范围声明增加 CSS 体积，使浏览器可以只下载所需中文字库分片。
 
-修改部署逻辑时另运行 `npm run verify:deploy`。它需要 Bash；Windows 可通过 `BASH_PATH` 指向 Git Bash。CI 会执行同样的行为校验和部署测试。
+修改部署逻辑时另运行 `npm run verify:deploy`。它会在临时目录运行真实的打包、切换和回滚脚本。Windows 可通过 `BASH_PATH` 指向 Git Bash。CI 会执行同样的行为校验和部署测试。
 
 ## 添加文章
 
@@ -153,43 +150,46 @@ npm run import -- "path/to/article.md" --force
 
 导入后检查或补齐 frontmatter，确认日期、标签与图片引用，并按需将文章文件名改为英文 slug。运行 `npm run verify` 并在本地预览确认后，再提交并推送到 `main` 分支触发部署。
 
-## Docker 部署
+## 宿主机 Nginx 部署
 
-```bash
-docker compose up -d --build
+Astro 在 GitHub Actions 中生成静态站点。宿主机 Nginx 通过 `/var/www/my-blog/current` 读取构建产物。服务器无需安装 Node.js、Git 或容器运行时，也无需保留源码仓库。
+
+```text
+/var/www/my-blog/
+├── current  -> releases/<本次提交>.<随机串>/dist
+├── previous -> releases/<上次提交>.<随机串>/dist
+└── releases/
+    └── <提交号>.<随机串>/
+        ├── dist/            # 只有这个目录对外提供服务
+        ├── health.tsv       # HTTPS 内容校验清单
+        └── nginx.conf       # 该版本的站点配置
 ```
 
-访问 `http://127.0.0.1:8080`。镜像使用 `node:22-alpine` 构建，随后由 `nginx:alpine` 提供 `dist/` 静态文件；容器端口仅绑定宿主机回环地址。
+### 服务器准备与首次迁移
 
-线上通过 `host-nginx.conf` 配置宿主机 Nginx：
-
-- HTTP 跳转 HTTPS，静态页面反向代理到 `127.0.0.1:8080`。
-- `/umami/` 代理到 `127.0.0.1:3001` 的 Umami 服务。
-- 固定的 `/api/views/websites/<website-id>/metrics` 只读查询代理到 `127.0.0.1:3002` 的统计代理，并限制请求频率。
-
-Umami、统计代理与 HTTPS 证书需在宿主机另行配置。直接运行博客容器时，阅读量与访问统计依赖上述服务。
+- 使用 Linux、Bash、GNU coreutils、tar、gzip、awk、cmp、flock、curl 和由 systemd 管理的 Nginx。Nginx 的 `http` 块需包含 `/etc/nginx/sites-enabled/*`。
+- 按 `deploy/nginx.conf` 准备 `blog.cogod.cn` 的 DNS 和证书，保留 HTTP 的 ACME 验证目录 `/var/www/html`。HTTPS 静态站点使用自定义 404、尾斜杠跳转、gzip 和分类型缓存。
+- 保留独立的 Umami 和只读统计代理。`/umami/` 转发至 `127.0.0.1:3001`，固定的阅读量查询经限流和参数检查后转发至 `127.0.0.1:3002`，其他 `/api/views/` 请求返回 404。
+- 部署用户需能写入 `/var/www/my-blog`，Nginx 需能读取其中的静态文件。目录缺失时，脚本会通过 `sudo -n install -d` 创建并交给部署用户。首次安装或站点配置变更时，部署用户需能使用免密 sudo 备份、安装和恢复该站点配置及启用链接，执行 `nginx -t` 和 `systemctl reload nginx`。
+- 从旧版迁移时，首次发布前保留原来的博客容器和站点配置。若迁移失败，脚本会恢复原配置和启用链接，使流量回到旧服务。首次成功后，确认线上站点工作正常，再停用旧博客容器。发布脚本不会操作其他服务或清理原来的 `~/My-Blog`。
 
 ### GitHub Actions 自动部署
 
-推送到 `main` 后，`.github/workflows/deploy.yml` 会先安装依赖，执行行为校验、类型检查、构建、产物校验和部署回滚测试。通过后，用 `Dockerfile.runtime` 将同一份 `dist/` 打包为带提交号标签的镜像，并生成关键页面和资源的 SHA-256 校验清单。部署任务下载镜像产物，与完整 Git bundle 一起 SCP 到服务器；服务器直接加载镜像，无需连接 GitHub、安装 npm 依赖或重新构建站点。
+推送到 `main`、手动运行 `Deploy` 或每天北京时间 `03:17` 都会触发 `.github/workflows/deploy.yml`。定时构建用于刷新 GitHub Star/Fork 数量。工作流沿用 `deploy-production` 并发组，服务器端通过 `flock` 避免同时切换站点。
 
-工作流还会每天北京时间凌晨 `03:17`（UTC `19:17`）重新构建并部署，以刷新静态页面中的 GitHub Star/Fork 数量，无需推送新提交。推送和手动运行也会立即触发构建和部署。
+需要立即刷新时，在 Actions 的 `Deploy` 工作流中点击 `Run workflow`，选择 `main` 分支。定时运行可能延迟，详见 [GitHub 定时工作流说明](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)。
 
-需要立即刷新或重试失败部署时，可在 GitHub Actions 的 `Deploy` 工作流中点击 `Run workflow`，选择 `main` 分支。上述配置推送到默认分支后生效。GitHub 的定时触发可能延迟，公开仓库连续 60 天没有活动时会自动停用定时工作流，需重新启用；参见 [GitHub 定时工作流说明](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)。
-
-仓库需配置以下 Actions Secrets：
-
-| Secret | 说明 |
+| Actions Secret | 说明 |
 | --- | --- |
 | `SERVER_HOST` | 服务器地址 |
 | `SERVER_USER` | SSH 登录用户 |
 | `SERVER_SSH_KEY` | SSH 私钥 |
 
-服务器需提前将仓库克隆到 `~/My-Blog`，安装 Docker Compose、Nginx、curl 和 sha256sum，准备好域名、证书及统计服务。部署用户需具备 Docker 权限及备份、安装 Nginx 配置、校验和重载服务所需的免密 sudo 权限。
-
-部署时核对 Git bundle 和镜像标签中的提交号，再同步服务器的 `origin/main` 与工作区。先在临时回环端口启动候选镜像，逐项校验首页、搜索、标签、文章及其资源内容；通过后替换博客容器，同步并验证宿主机 Nginx，再通过本机 HTTPS 校验完整反向代理链路。容器启动、页面内容、Nginx 校验或 HTTPS 检查失败时，恢复上一镜像、Nginx 配置及原工作区提交。首次部署没有旧镜像时，失败会移除新服务。
-
-服务使用稳定的 `my-blog:current` 镜像标签，上一镜像保留为 `my-blog:previous`；部署结束清理本次传输标签和临时文件，不执行全局镜像清理。同一部署组按顺序运行。本地仍使用 `docker compose up -d --build` 进行常规源码构建。
+1. CI 执行 `npm run verify` 和 `npm run verify:deploy`，将已验证的 `dist/`、站点配置、发布脚本、提交号和校验清单打包为 `site.tar.gz`。只重跑部署任务时继续使用原构建产物及其摘要。
+2. 通过 SCP 上传到独立的临时目录。服务器核对压缩包 SHA-256 后解压，检查提交号，将站点复制到新版本目录并逐个校验文件。相同提交的多次构建也有独立目录。
+3. 站点配置或启用链接有变化时，先备份并执行 `nginx -t`。脚本在同一文件系统内原子替换 `current`，仅在配置有变化时重载 Nginx。
+4. 通过本机回环地址访问 `https://blog.cogod.cn`，验证证书并核对首页、搜索、标签、文章和相关资源的响应摘要。失败时恢复原链接和配置并复查旧站点。初次安装没有旧站点时，撤销本次切换。
+5. 成功后 `previous` 指向原来的在线版本，只保留本次和上一次成功发布的版本。传输用的临时文件会在部署结束时清理。
 
 ## 配置与定制
 
@@ -203,6 +203,7 @@ Umami、统计代理与 HTTPS 证书需在宿主机另行配置。直接运行�
 | GitHub 仓库统计地址与默认值 | `src/lib/github.ts` |
 | 阅读量 website ID | `src/scripts/view-counter.ts` |
 | 社交分享图片内容 | `src/pages/og-image.png.ts` |
-| 域名、证书、统计代理地址与 website ID | `host-nginx.conf` |
+| 域名、证书、统计代理地址与 website ID | `deploy/nginx.conf` |
+| 服务器发布目录、站点配置路径和 HTTPS 校验域名 | `deploy/release.sh` |
 
 迁移站点时同步更新域名、GitHub 链接、Umami website ID 和备案信息。GitHub Star/Fork 数量在构建时获取，接口不可用时使用默认值；推送、手动运行或每天的定时构建部署后更新展示。

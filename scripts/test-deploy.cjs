@@ -7,17 +7,17 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { test } = require('node:test');
 const yaml = require('js-yaml');
-const { createManifest } = require('./deploy-health-manifest.cjs');
+const { createManifest } = require('../deploy/health-manifest.cjs');
 
 const commit = 'a'.repeat(40);
-const image = `my-blog:${commit}-123-1`;
-const previousImage = `sha256:${'b'.repeat(64)}`;
-const bash = process.env.BASH_PATH || (process.platform === 'win32' ? 'D:/Git/bin/bash.exe' : 'bash');
-const script = path.join(__dirname, 'deploy-release.sh');
-const shellPath = (value) => value.replaceAll('\\', '/');
+const windows = process.platform === 'win32';
+const bash = process.env.BASH_PATH || (windows ? 'D:/Git/bin/bash.exe' : 'bash');
+const shellPath = value => value.replaceAll('\\', '/').replace(/^([a-z]):/i, (_, drive) => `/${drive.toLowerCase()}`);
+const sha256 = value => crypto.createHash('sha256').update(value).digest('hex');
+const workflow = yaml.load(fs.readFileSync(path.join(__dirname, '../.github/workflows/deploy.yml'), 'utf8'));
 
-// These mocks run the real shell deployment script. Only Docker, HTTP, sudo's
-// privileged nginx commands are simulated; backup/restore uses real file tools.
+// The script stages real files and replaces real directory links. Only local
+// HTTPS, privileged commands and Linux facilities absent on Git Bash are mocked.
 const mockCode = '#!/usr/bin/env node\n(' + function deploymentMock() {
   const fs = require('node:fs');
   const path = require('node:path');
@@ -26,202 +26,244 @@ const mockCode = '#!/usr/bin/env node\n(' + function deploymentMock() {
   const args = process.argv.slice(2);
   const stateFile = process.env.MOCK_STATE;
   const state = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
-  state.commands.push([command, ...args]);
   const save = () => fs.writeFileSync(stateFile, JSON.stringify(state));
   const exit = (status = 0) => { save(); process.exit(status); };
-  if (command === 'docker') {
-    if (args[0] === 'compose') {
-      const override = args[args.lastIndexOf('-f') + 1];
-      const image = fs.readFileSync(override, 'utf8').match(/image: "([^"]+)"/)[1];
-      if (args.includes('ps') && args.includes('-q')) {
-        if (state.previous) process.stdout.write('old-container\n');
-      } else if (args.includes('up')) {
-        assertNoBuildOrPull(args);
-        state.currentImage = image;
-        if (image.startsWith('sha256:')) state.rollbacks++;
-        if (state.mode === 'container-start' && !image.startsWith('sha256:')) exit(17);
-      } else if (args.includes('rm')) state.currentImage = '';
-      exit();
-    }
-    if (args[0] === 'inspect') process.stdout.write(`sha256:${'b'.repeat(64)}\n`);
-    else if (args[0] === 'image' && args[1] === 'inspect') process.stdout.write(`${state.mode === 'wrong-commit' ? 'c'.repeat(40) : 'a'.repeat(40)}\n`);
-    else if (args[0] === 'image' && args[1] === 'rm') exit();
-    else if (args[0] === 'port') process.stdout.write('127.0.0.1:49152\n');
-    else if (args[0] === 'run') {
-      if (args[args.indexOf('--pull') + 1] !== 'never') exit(90);
-      process.stdout.write('preview-container\n');
-    } else if (!['load', 'tag', 'rm'].includes(args[0])) exit(91);
+  const forward = (program, values) => {
+    save();
+    const result = spawnSync(program, values, { stdio: 'inherit' });
+    if (result.error) process.stderr.write(String(result.error));
+    process.exit(result.status ?? 99);
+  };
+  if (command === 'ln') {
+    // Windows directory junctions support rename without Developer Mode.
+    fs.symlinkSync(args.at(-2), args.at(-1), 'junction');
     exit();
   }
   if (command === 'curl') {
-    const url = new URL(args.find((arg) => /^https?:/.test(arg)));
-    const preview = url.port === '49152';
-    const host = url.protocol === 'https:';
-    const stage = preview ? 'preview' : host ? 'host' : state.currentImage.startsWith('sha256:') ? 'rollback' : 'current';
-    if (process.env.MOCK_HTTP_ORIGIN && stage === state.resetStage && url.pathname === '/') {
-      // Let real curl handle TCP resets and retries; the mock must not infer
-      // retry behavior from flags or turn a failing request into a success.
-      save();
-      const forwarded = args.map(arg => arg === url.href ? `${process.env.MOCK_HTTP_ORIGIN}${url.pathname}` : arg);
-      const result = spawnSync(process.env.MOCK_REAL_CURL, forwarded, { stdio: 'inherit' });
-      if (result.error) process.stderr.write(String(result.error));
-      process.exit(result.status ?? 99);
+    const url = new URL(args.at(-1));
+    const current = path.join(state.root, 'current');
+    const rollback = !fs.existsSync(current) || fs.realpathSync(current) === state.old;
+    state.requests.push({ path: url.pathname, rollback });
+    if (url.origin !== 'https://blog.cogod.cn' || !args.includes('blog.cogod.cn:443:127.0.0.1')) exit(90);
+    if (process.env.MOCK_HTTP_ORIGIN && rollback === state.resetRollback && url.pathname === '/') {
+      // Exercise retry behavior with a real TCP reset, without a public request.
+      args[args.length - 1] = process.env.MOCK_HTTP_ORIGIN + '/';
+      forward(process.env.MOCK_REAL_CURL, args);
     }
-    if (state.mode === 'preview-http' && preview) exit(22);
-    if (state.mode === 'host-http' && host) exit(22);
-    const output = args[args.indexOf('--output') + 1];
-    const body = state.mode === 'stale-html' && !preview && !host && !state.currentImage.startsWith('sha256:')
-      ? 'stale-content-with-200-status'
-      : state.bodies[url.pathname];
-    if (body === undefined) exit(22);
-    if (!/(?:^|[\\/])(?:null|nul)$/i.test(output)) fs.writeFileSync(output, body);
+    if (!rollback && state.mode === 'host-http') exit(22);
+    const file = path.join(current, url.pathname, url.pathname.endsWith('/') ? 'index.html' : '');
+    let body = fs.existsSync(current) ? fs.readFileSync(file) : 'legacy homepage';
+    if (state.mode === 'slow-reload' && state.requests.length === 1) body = 'previous homepage';
+    if (!rollback && ((state.mode === 'stale-html' && url.pathname === '/') ||
+      (state.mode === 'stale-asset' && url.pathname !== '/'))) body = 'stale content with 200 status';
+    fs.writeFileSync(args[args.indexOf('--output') + 1], body);
     exit();
   }
   if (command === 'sudo') {
-    if (args[0] === '-n') args.shift();
+    if (args.shift() !== '-n') exit(91);
+    state.privileged.push(args[0]);
     if (args[0] === 'nginx') {
-      state.nginxTests++;
-      if (state.mode === 'nginx-validation' && state.nginxTests === 1) exit(1);
+      if (args[1] !== '-t') exit(92);
+      if (state.mode === 'nginx-validation') exit(1);
       exit();
     }
     if (args[0] === 'systemctl') {
+      if (args[1] !== 'reload' || args[2] !== 'nginx') exit(93);
       state.reloads++;
       if (state.mode === 'nginx-reload' && state.reloads === 1) exit(1);
       exit();
     }
-    save();
-    const result = spawnSync(args[0], args.slice(1), { stdio: 'inherit' });
-    if (result.error) process.stderr.write(String(result.error));
-    process.exit(result.status ?? 99);
+    if (process.platform === 'win32' && args[0] === 'ln') {
+      const target = args.at(-1);
+      if (fs.existsSync(target)) fs.unlinkSync(target);
+      fs.linkSync(args.at(-2), target);
+      exit();
+    }
+    if (!['cp', 'install', 'ln', 'rm'].includes(args[0])) exit(94);
+    forward(args[0], args.slice(1));
   }
-  exit(92);
-  function assertNoBuildOrPull(values) {
-    if (!values.includes('--no-build') || values[values.indexOf('--pull') + 1] !== 'never') exit(93);
-  }
+  exit(95);
 }.toString() + ')();\n';
 
-function fixture() {
+function write(file, contents) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, contents);
+}
+
+function fixture(t, initial = 'static', mode = 'success') {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'my-blog-deploy-test-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
   const bin = path.join(directory, 'bin');
   fs.mkdirSync(bin);
-  for (const command of ['docker', 'sudo', 'curl']) fs.writeFileSync(path.join(bin, command), mockCode, { mode: 0o755 });
-  const repo = path.join(directory, 'repo');
-  fs.mkdirSync(repo);
-  fs.writeFileSync(path.join(repo, 'docker-compose.yml'), 'services:\n  blog:\n    build: .\n');
-  fs.writeFileSync(path.join(repo, 'host-nginx.conf'), 'new nginx configuration\n');
+  for (const command of windows ? ['sudo', 'curl', 'ln'] : ['sudo', 'curl']) {
+    fs.writeFileSync(path.join(bin, command), mockCode, { mode: 0o755 });
+  }
+  if (windows) fs.writeFileSync(path.join(bin, 'flock'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  const root = path.join(directory, 'www');
+  const bundle = path.join(directory, 'bundle');
+  const releases = path.join(root, 'releases');
+  const current = path.join(root, 'current');
+  const previous = path.join(root, 'previous');
   const site = path.join(directory, 'nginx-site');
   const enabled = path.join(directory, 'nginx-enabled');
-  const legacy = path.join(directory, 'legacy-site');
-  fs.writeFileSync(site, 'old nginx configuration\n');
-  fs.writeFileSync(legacy, 'legacy target\n');
-  // Windows symlink creation requires developer-mode privileges. A regular file
-  // here still verifies the backup restores its original type and content.
-  if (process.platform === 'win32') fs.writeFileSync(enabled, 'old enabled configuration\n');
-  else fs.symlinkSync(legacy, enabled);
-  const bodies = { '/': '<html>new homepage</html>', '/_astro/main.hash.js': 'new javascript' };
-  const manifest = path.join(directory, 'health.tsv');
-  fs.writeFileSync(manifest, Object.entries(bodies).map(([url, body]) => `${crypto.createHash('sha256').update(body).digest('hex')}\t${url}\n`).join(''));
-  const archive = path.join(directory, 'image.tar.gz');
-  fs.writeFileSync(archive, 'mock image archive');
-  return { directory, bin, repo, site, enabled, legacy, bodies, manifest, archive };
+  const legacy = path.join(directory, 'legacy-config');
+  fs.mkdirSync(releases, { recursive: true });
+  if (initial !== 'empty') {
+    write(site, 'old nginx configuration\n');
+    write(legacy, 'legacy configuration\n');
+    if (windows) write(enabled, 'old enabled configuration\n');
+    else fs.symlinkSync(legacy, enabled);
+  }
+  let old;
+  if (initial === 'static') {
+    const oldRelease = path.join(releases, `${commit}.old00001`);
+    const body = 'previous homepage';
+    write(path.join(oldRelease, 'dist/index.html'), body);
+    write(path.join(oldRelease, 'health.tsv'), `${sha256(body)}\t/\n`);
+    old = fs.realpathSync(path.join(oldRelease, 'dist'));
+    fs.symlinkSync(old, current, windows ? 'junction' : 'dir');
+  }
+  const stateFile = path.join(directory, 'state.json');
+  write(stateFile, JSON.stringify({ mode, old, root, requests: [], privileged: [], reloads: 0 }));
+  const state = () => JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+
+  const files = { 'index.html': 'new homepage', '_astro/main.hash.js': 'new javascript' };
+  for (const [name, body] of Object.entries(files)) write(path.join(bundle, 'dist', name), body);
+  write(path.join(bundle, 'files.sha256'), Object.entries(files).map(([name, body]) =>
+    `${sha256(body)}  dist/${name}\n`).join(''));
+  write(path.join(bundle, 'health.tsv'), Object.entries(files).map(([name, body]) =>
+    `${sha256(body)}\t/${name === 'index.html' ? '' : name}\n`).join(''));
+  write(path.join(bundle, 'commit.txt'), commit + '\n');
+  write(path.join(bundle, 'deploy/nginx.conf'), 'new nginx configuration\n');
+  const script = path.join(bundle, 'deploy/release.sh');
+  fs.copyFileSync(path.join(__dirname, '../deploy/release.sh'), script);
+  return { directory, bin, root, releases, current, previous, old, site, enabled, legacy, bundle, state, stateFile, script };
 }
 
-function runDeployment(f, stateFile, extraEnv = {}) {
-  // Git Bash prepends system tools, so put the mocks first inside the shell.
-  const binPath = shellPath(f.bin).replace(/^([a-z]):/i, (_, drive) => `/${drive.toLowerCase()}`);
+function runShell(f, args = [shellPath(f.script), commit], extraEnv = {}) {
   return new Promise(resolve => {
-    const child = spawn(bash, ['-c', 'export PATH="$1:$PATH"; shift; exec bash "$@"', 'deployment-test',
-      binPath, shellPath(script), shellPath(f.archive), image, shellPath(f.manifest), commit], {
+    const child = spawn(bash, ['-c', 'export PATH="$1:$PATH"; shift; exec bash "$@"',
+      'deployment-test', shellPath(f.bin), ...args], {
+      cwd: f.bundle,
       timeout: 60000,
       env: { ...process.env,
-        MOCK_STATE: stateFile, DEPLOY_REPOSITORY_DIR: shellPath(f.repo), DEPLOY_NGINX_SITE: shellPath(f.site),
+        MOCK_STATE: f.stateFile, DEPLOY_ROOT: shellPath(f.root), DEPLOY_NGINX_SITE: shellPath(f.site),
         DEPLOY_NGINX_ENABLED: shellPath(f.enabled), ...extraEnv },
     });
-    const result = { stdout: '', stderr: '', status: null };
-    child.stdout.on('data', chunk => { result.stdout += chunk; });
-    child.stderr.on('data', chunk => { result.stderr += chunk; });
-    child.on('error', error => { result.error = error; });
-    child.on('close', status => { result.status = status; resolve(result); });
+    let output = '';
+    child.stdout.on('data', chunk => { output += chunk; });
+    child.stderr.on('data', chunk => { output += chunk; });
+    child.on('error', error => { output += error.message; });
+    child.on('close', status => resolve({ status, output }));
   });
 }
 
-for (const mode of ['success', 'wrong-commit', 'preview-http', 'container-start', 'stale-html', 'nginx-validation', 'nginx-reload', 'host-http', 'first-install-failure']) {
-  test(`deployment ${mode}`, async () => {
-    const f = fixture();
-    try {
-      const stateFile = path.join(f.directory, 'state.json');
-      const previous = mode !== 'first-install-failure';
-      fs.writeFileSync(stateFile, JSON.stringify({ mode: mode === 'first-install-failure' ? 'host-http' : mode, previous,
-        currentImage: previous ? previousImage : '', bodies: f.bodies, commands: [], rollbacks: 0, nginxTests: 0, reloads: 0 }));
-      const result = await runDeployment(f, stateFile);
-      const diagnostic = `${result.error || ''}\n${result.stdout}\n${result.stderr}`;
-      const state = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
-      assert.equal(result.status, mode === 'success' ? 0 : mode === 'container-start' ? 17 : 1, diagnostic);
-      const wasReplaced = !['wrong-commit', 'preview-http'].includes(mode);
-      assert.equal(state.currentImage, mode === 'success' ? 'my-blog:current' : previous ? previousImage : '', diagnostic);
-      assert.equal(state.rollbacks, mode !== 'success' && wasReplaced && previous ? 1 : 0, diagnostic);
-      if (mode === 'success') {
-        assert.equal(fs.readFileSync(f.site, 'utf8'), 'new nginx configuration\n');
-        const requests = state.commands.filter(([command]) => command === 'curl');
-        assert.equal(requests.length, 6, diagnostic);
-        assert(requests.some((args) => args.includes('blog.cogod.cn:443:127.0.0.1')));
-      } else {
-        assert.equal(fs.readFileSync(f.site, 'utf8'), 'old nginx configuration\n', diagnostic);
-        if (process.platform === 'win32') assert.equal(fs.readFileSync(f.enabled, 'utf8'), 'old enabled configuration\n');
-        else assert.equal(fs.readlinkSync(f.enabled), f.legacy);
-        if (wasReplaced && previous) assert(state.commands.some((args) => args[0] === 'curl' && args.includes('http://127.0.0.1:8080/') && args.some((arg) => /(?:^|[\\/])(?:null|nul)$/i.test(arg))), diagnostic);
-      }
-      assert(!state.commands.some((args) => args[0] === 'docker' && (args.includes('build') || args.includes('pull'))), diagnostic);
-      assert(state.commands.some((args) => args[0] === 'docker' && args[1] === 'image' && args[2] === 'rm' && args[3] === image), diagnostic);
-      if (wasReplaced && previous && mode !== 'success') {
-        assert(state.commands.some((args) => args[0] === 'docker' && args[1] === 'tag' && args[2] === previousImage && args[3] === 'my-blog:current'), diagnostic);
-      }
-    } finally {
-      fs.rmSync(f.directory, { recursive: true, force: true });
+for (const [mode, initial, switched] of [
+  ['wrong-commit', 'static', false], ['bad-manifest', 'static', false], ['bad-file', 'static', false],
+  ['nginx-validation', 'static', false], ['nginx-reload', 'static', true],
+  ['stale-html', 'static', true], ['stale-asset', 'static', true], ['host-http', 'static', true],
+  ['host-http', 'legacy', true], ['host-http', 'empty', true],
+]) {
+  test(`deployment failure: ${mode} with ${initial} site`, async t => {
+    const f = fixture(t, initial, mode);
+    if (mode === 'wrong-commit') write(path.join(f.bundle, 'commit.txt'), 'c'.repeat(40));
+    if (mode === 'bad-manifest') write(path.join(f.bundle, 'health.tsv'), 'bad manifest\n');
+    if (mode === 'bad-file') write(path.join(f.bundle, 'dist/index.html'), 'damaged');
+    const { status, output } = await runShell(f);
+    const state = f.state();
+    assert.equal(status, 1, output);
+    assert.doesNotMatch(output, /Automatic rollback encountered an error/);
+    if (f.old) assert.equal(fs.realpathSync(f.current), f.old, output);
+    else assert.equal(fs.existsSync(f.current), false, output);
+    assert.equal(fs.existsSync(f.previous), false);
+    assert.equal(fs.readdirSync(f.releases).length, f.old ? 1 : 0, output);
+    if (initial === 'empty') {
+      assert(!fs.existsSync(f.site) && !fs.existsSync(f.enabled));
+    } else {
+      assert.equal(fs.readFileSync(f.site, 'utf8'), 'old nginx configuration\n', output);
+      if (windows) assert.equal(fs.readFileSync(f.enabled, 'utf8'), 'old enabled configuration\n');
+      else assert.equal(fs.readlinkSync(f.enabled), f.legacy);
     }
+    assert.equal(state.reloads, switched ? 2 : 0, output);
+    assert.equal(state.requests.some(r => r.rollback), switched && initial !== 'empty', output);
+    if (!switched) assert.equal(state.requests.length, 0);
+    if (!switched && mode !== 'nginx-validation') assert.deepEqual(state.privileged, []);
   });
 }
 
-for (const stage of ['preview', 'current', 'rollback', 'persistent-current']) {
-  test(`deployment handles real TCP resets during ${stage}`, async () => {
-    const f = fixture();
+test('migration and same-commit rebuilds keep only current and previous, with no extra reload', async t => {
+  const f = fixture(t, 'legacy');
+  write(path.join(f.releases, 'unrelated', 'notes'), 'untouched');
+  let last;
+  for (let i = 0; i < 3; i++) {
+    const { status, output } = await runShell(f);
+    assert.equal(status, 0, output);
+    assert.equal(fs.readFileSync(f.site, 'utf8'), 'new nginx configuration\n');
+    assert.equal(fs.readFileSync(f.enabled, 'utf8'), 'new nginx configuration\n');
+    assert.equal(fs.readFileSync(path.join(f.current, 'index.html'), 'utf8'), 'new homepage');
+    assert(!fs.existsSync(path.join(f.current, 'health.tsv')));
+    if (last) assert.equal(fs.realpathSync(f.previous), last);
+    const current = fs.realpathSync(f.current);
+    assert.notEqual(current, last);
+    last = current;
+    assert.equal(f.state().reloads, 1);
+  }
+  assert.equal(fs.readdirSync(f.releases).length, 3);
+  assert.equal(fs.readFileSync(path.join(f.releases, 'unrelated/notes'), 'utf8'), 'untouched');
+  assert.deepEqual(f.state().requests.map(r => r.path), Array(3).fill(['/', '/_astro/main.hash.js']).flat());
+});
+
+test('a failed content-only update restores the old link without sudo or reloading nginx', async t => {
+  const f = fixture(t, 'static', 'stale-html');
+  fs.copyFileSync(path.join(f.bundle, 'deploy/nginx.conf'), f.site);
+  fs.unlinkSync(f.enabled);
+  if (windows) fs.linkSync(f.site, f.enabled);
+  else fs.symlinkSync(f.site, f.enabled);
+  const { status, output } = await runShell(f);
+  assert.equal(status, 1, output);
+  assert.match(output, /HTTPS content mismatch/);
+  assert.equal(fs.realpathSync(f.current), f.old);
+  assert.deepEqual(f.state().privileged, []);
+  assert.equal(f.state().requests.at(-1).rollback, true);
+});
+
+test('migration tolerates one response from an old worker during a graceful reload', async t => {
+  const f = fixture(t, 'legacy', 'slow-reload');
+  const { status, output } = await runShell(f);
+  assert.equal(status, 0, output);
+  assert.equal(f.state().reloads, 1);
+  assert.deepEqual(f.state().requests.map(r => r.path), ['/', '/', '/_astro/main.hash.js']);
+});
+
+for (const stage of ['current', 'rollback', 'persistent-current']) {
+  test(`deployment handles real TCP resets during ${stage}`, async t => {
+    const rollback = stage === 'rollback';
+    const f = fixture(t, 'static', rollback ? 'nginx-reload' : 'success');
+    write(f.stateFile, JSON.stringify({ ...f.state(), resetRollback: rollback }));
     const persistent = stage === 'persistent-current';
     let requests = 0;
     const server = net.createServer(socket => socket.once('data', () => {
       requests++;
       if (requests === 1 || persistent) socket.resetAndDestroy();
       else {
-        const body = f.bodies['/'];
+        const body = rollback ? 'previous homepage' : 'new homepage';
         socket.end(`HTTP/1.1 200 OK\r\nContent-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`);
       }
     }));
-    try {
-      await new Promise((resolve, reject) => {
-        server.once('error', reject);
-        server.listen(0, '127.0.0.1', resolve);
-      });
-      const stateFile = path.join(f.directory, 'state.json');
-      const failed = stage === 'rollback' || persistent;
-      fs.writeFileSync(stateFile, JSON.stringify({ mode: stage === 'rollback' ? 'nginx-validation' : 'success',
-        resetStage: persistent ? 'current' : stage, previous: true, currentImage: previousImage,
-        bodies: f.bodies, commands: [], rollbacks: 0, nginxTests: 0, reloads: 0 }));
-      const result = await runDeployment(f, stateFile, {
-        MOCK_HTTP_ORIGIN: `http://127.0.0.1:${server.address().port}`,
-        MOCK_REAL_CURL: process.platform === 'win32' ? path.join(process.env.SystemRoot, 'System32/curl.exe') : '/usr/bin/curl',
-      });
-      const diagnostic = `${result.error || ''}\n${result.stdout}\n${result.stderr}`;
-      const state = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
-      assert.equal(requests, persistent ? 6 : 2, diagnostic);
-      assert.equal(result.status, failed ? 1 : 0, diagnostic);
-      assert.equal(state.currentImage, failed ? previousImage : 'my-blog:current', diagnostic);
-      assert.equal(state.rollbacks, failed ? 1 : 0, diagnostic);
-      assert.match(result.stderr, /curl: \(56\)/, diagnostic);
-      assert(!result.stderr.includes('Automatic rollback encountered an error'), diagnostic);
-      assert.equal(fs.readFileSync(f.site, 'utf8'), failed ? 'old nginx configuration\n' : 'new nginx configuration\n');
-    } finally {
-      await new Promise(resolve => server.close(resolve));
-      fs.rmSync(f.directory, { recursive: true, force: true });
-    }
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, '127.0.0.1', resolve);
+    });
+    t.after(() => new Promise(resolve => server.close(resolve)));
+    const { status, output } = await runShell(f, undefined, {
+      MOCK_HTTP_ORIGIN: `http://127.0.0.1:${server.address().port}`,
+      MOCK_REAL_CURL: windows ? path.join(process.env.SystemRoot, 'System32/curl.exe') : '/usr/bin/curl',
+    });
+    assert.equal(requests, persistent ? 6 : 2, output);
+    assert.equal(status, rollback || persistent ? 1 : 0, output);
+    assert.equal(fs.realpathSync(f.current) === f.old, rollback || persistent);
+    assert.match(output, /curl: \(56\)/, output);
+    assert.doesNotMatch(output, /Automatic rollback encountered an error/);
   });
 }
 
@@ -248,25 +290,45 @@ test('health manifest hashes local referenced assets and skips proxied analytics
   }
 });
 
-test('failed deploy reruns consume the artifact and image from the successful build attempt', () => {
-  const workflow = yaml.load(fs.readFileSync(path.join(__dirname, '../.github/workflows/deploy.yml'), 'utf8'));
-  const buildAttempt = { artifact_name: 'release-123-1', image: `my-blog:${commit}-123-1` };
-  function resolve(value, context) {
-    return value.replace(/\$\{\{\s*([^}]+?)\s*\}\}/g, (_, expression) => {
-      const result = expression.split('.').reduce((object, key) => object?.[key.trim()], context);
-      assert.notEqual(result, undefined, `Unknown workflow expression: ${expression}`);
-      return result;
-    });
-  }
-  const buildContext = { steps: { package: { outputs: buildAttempt } }, github: { run_id: '123', run_attempt: '1' } };
-  const outputs = Object.fromEntries(Object.entries(workflow.jobs.build.outputs).map(([key, value]) => [key, resolve(value, buildContext)]));
-  // A rerun of only deploy increments run_attempt without rerunning build.
-  const deployContext = { needs: { build: { outputs } }, github: { run_id: '123', run_attempt: '2' } };
-  const upload = workflow.jobs.build.steps.find((step) => step.uses?.startsWith('actions/upload-artifact@'));
-  const download = workflow.jobs.deploy.steps.find((step) => step.uses?.startsWith('actions/download-artifact@'));
-  const deployment = workflow.jobs.deploy.steps.find((step) => step.name === 'Deploy to server');
-  assert.equal(resolve(upload.with.name, buildContext), buildAttempt.artifact_name);
-  assert.equal(resolve(download.with.name, deployContext), buildAttempt.artifact_name);
-  assert.equal(resolve(deployment.env.EXPECTED_IMAGE, deployContext), buildAttempt.image);
-  assert(deployment.run.includes('test "$image" = "$EXPECTED_IMAGE"'));
+test('the build packages only the verified output and a deploy-only rerun verifies the same archive', async t => {
+  const f = fixture(t, 'empty');
+  const build = workflow.jobs.build;
+  const deploy = workflow.jobs.deploy;
+  const pack = build.steps.find(step => step.id === 'package');
+  const upload = build.steps.find(step => step.uses?.startsWith('actions/upload-artifact@'));
+  const download = deploy.steps.find(step => step.uses?.startsWith('actions/download-artifact@'));
+  const publish = deploy.steps.find(step => step.name === 'Deploy to server');
+  // A rerun of only "deploy" increments run_attempt without rerunning build.
+  assert.equal(upload.with.name, '${{ steps.package.outputs.artifact_name }}');
+  assert.equal(build.outputs.artifact_name, upload.with.name);
+  assert.equal(download.with.name, '${{ needs.build.outputs.artifact_name }}');
+  assert.equal(build.outputs.checksum, '${{ steps.package.outputs.checksum }}');
+  assert.equal(publish.env.EXPECTED_SHA256, '${{ needs.build.outputs.checksum }}');
+
+  fs.copyFileSync(path.join(__dirname, '../deploy/health-manifest.cjs'), path.join(f.bundle, 'deploy/health-manifest.cjs'));
+  for (const file of ['search/index.html', 'tags/index.html', 'posts/test/index.html', 'search.json',
+    'og-image.png', 'robots.txt', 'sitemap-index.xml', 'sitemap-0.xml']) write(path.join(f.bundle, 'dist', file), file);
+  write(path.join(f.bundle, 'private.txt'), 'must not be included');
+  const outputFile = path.join(f.directory, 'outputs');
+  const result = await runShell(f, ['-c', pack.run], {
+    GITHUB_SHA: commit, RUNNER_TEMP: shellPath(f.directory), GITHUB_OUTPUT: shellPath(outputFile),
+    GITHUB_RUN_ID: '123', GITHUB_RUN_ATTEMPT: '1',
+  });
+  assert.equal(result.status, 0, result.output);
+  const outputs = Object.fromEntries(fs.readFileSync(outputFile, 'utf8').trim().split('\n').map(line => line.split('=')));
+  const archive = path.join(f.directory, 'site.tar.gz');
+  assert.equal(outputs.checksum, sha256(fs.readFileSync(archive)));
+  assert.equal(outputs.artifact_name, 'release-123-1');
+
+  // Run the remote part of the workflow locally, including its integrity check.
+  const remote = publish.run.match(/<<'DEPLOY'\n([\s\S]*?)\nDEPLOY/)[1];
+  const release = digest => runShell(f, ['-c', remote, 'remote', shellPath(f.directory), commit, digest]);
+  const bad = await release('0'.repeat(64));
+  assert.notEqual(bad.status, 0, bad.output);
+  assert(!fs.existsSync(path.join(f.directory, 'deploy')));
+  const good = await release(outputs.checksum);
+  assert.equal(good.status, 0, good.output);
+  assert(!fs.existsSync(path.join(f.directory, 'private.txt')));
+  assert(!fs.existsSync(path.join(f.directory, 'deploy/health-manifest.cjs')));
+  assert.equal(fs.readFileSync(path.join(f.current, 'search.json'), 'utf8'), 'search.json');
 });

@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 // Hash the actual CI output. HTTP checks then catch stale HTML, missing assets,
-// and a reverse proxy returning its HTML fallback with a misleading 200 status.
+// and an HTML fallback served with a misleading 200 status.
 function createManifest(distDirectory) {
   const dist = path.resolve(distDirectory);
   const posts = fs.readdirSync(path.join(dist, 'posts'), { withFileTypes: true })
@@ -52,7 +52,7 @@ function createManifest(distDirectory) {
 }
 
 if (require.main === module) {
-  assert(process.argv[2] && process.argv[3], 'Usage: node scripts/deploy-health-manifest.cjs <dist> <manifest.tsv>');
+  assert(process.argv[2] && process.argv[3], 'Usage: node deploy/health-manifest.cjs <dist> <manifest.tsv>');
   fs.writeFileSync(process.argv[3], createManifest(process.argv[2]));
 }
 
