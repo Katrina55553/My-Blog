@@ -3,7 +3,6 @@ import katexCssUrl from 'katex/dist/katex.min.css?url';
 import { getCollection } from 'astro:content';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PrevNext from '../../components/PrevNext.astro';
-import ViewCounter from '../../components/ViewCounter.astro';
 import TableOfContents from '../../components/TableOfContents.astro';
 
 export async function getStaticPaths() {
@@ -71,8 +70,6 @@ const tocHeadings = headings.filter((heading) => heading.depth === 2 || heading.
         <time class="label-caps text-ink-3" datetime={date.toISOString().slice(0, 10)} lang="en">{formattedDate}</time>
         <span class="text-rule-2">·</span>
         <span class="label-caps text-ink-3" lang="en">{minutes} min read</span>
-        <span class="text-rule-2">·</span>
-        <ViewCounter slug={current.slug} />
       </div>
       <div class="flex flex-wrap gap-x-4 gap-y-1 mt-4">
         {tags.map((tag: string) => (

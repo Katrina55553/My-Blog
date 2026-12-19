@@ -28,7 +28,6 @@ function createManifest(distDirectory) {
     add(route);
     const html = fs.readFileSync(resources.get(route), 'utf8');
     // Check assets directly used by these pages, including responsive images.
-    // Document/navigation links and third-party analytics are not health checks.
     for (const element of html.matchAll(/<(?:script|link|img|source)\b[^>]*>/gi)) {
       for (const attribute of element[0].matchAll(/\b(?:src|href|srcset)\s*=\s*["']([^"']*)["']/gi)) {
         const values = /^srcset/i.test(attribute[0])
@@ -37,7 +36,6 @@ function createManifest(distDirectory) {
         for (const value of values) {
           if (!value || /^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i.test(value)) continue;
           const url = new URL(value.replaceAll('&amp;', '&'), `https://health.invalid${route}`);
-          if (/^\/(?:umami|api)\//.test(url.pathname)) continue;
           if (/\.(?:css|m?js|png|svg|webp|avif|jpe?g|gif|ico|woff2)$/i.test(url.pathname)) add(url.pathname);
         }
       }

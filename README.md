@@ -14,7 +14,7 @@
 - **Markdown 增强**：Shiki 代码高亮与一键复制、KaTeX 数学公式、按需加载并随主题切换重绘的 Mermaid 图表。
 - **文章阅读**：桌面可折叠目录侧栏、移动端浮动折叠目录与滚动高亮、预计阅读时间、上一篇/下一篇导航。
 - **图片优化**：Markdown 本地图片由 Astro 生成优化资源、响应式 `srcset` 和尺寸信息。
-- **统计与分享**：Umami 阅读量统计使用共享客户端模块和 30 分钟本地缓存，兼容动态搜索卡片；构建时获取 GitHub Star/Fork 数量，支持 Open Graph / Twitter Card / JSON-LD / Sitemap / 社交分享 PNG。
+- **仓库信息与分享**：构建时获取 GitHub Star/Fork 数量，支持 Open Graph / Twitter Card / JSON-LD / Sitemap / 社交分享 PNG。
 - **移动端适配**：响应式排版、纯 CSS 汉堡菜单与主题切换。
 
 ## 技术栈
@@ -30,7 +30,6 @@
 ![KaTeX 0.16.46](https://img.shields.io/badge/KaTeX-0.16.46-008080?style=flat)
 ![Mermaid 11.12.0](https://img.shields.io/badge/Mermaid-11.12.0-FF3670?style=flat)
 ![Sharp 0.35.3](https://img.shields.io/badge/Sharp-0.35.3-99CC00?style=flat)
-![Umami Analytics 自托管](https://img.shields.io/badge/Umami-self--hosted-000000?style=flat)
 
 ![Nginx](https://img.shields.io/badge/Nginx-%E2%9C%93-009639?style=flat)
 ![GitHub Actions CI/CD](https://img.shields.io/badge/GitHub_Actions-CI%2FCD-2088FF?style=flat)
@@ -41,7 +40,7 @@
 .
 ├── .github/workflows/deploy.yml # main 分支校验与自动部署
 ├── deploy/
-│   ├── nginx.conf              # 宿主机 HTTPS、静态路由、缓存与统计代理
+│   ├── nginx.conf              # 宿主机 HTTPS、静态路由与缓存
 │   ├── health-manifest.cjs     # 生成关键页面和资源的校验清单
 │   └── release.sh              # 原子切换、HTTPS 校验与失败回滚
 ├── public/                     # 原样发布的静态文件
@@ -50,7 +49,6 @@
 │   ├── compress-images.cjs      # PNG 图片压缩工具
 │   ├── verify-build.cjs         # 构建产物校验
 │   ├── test-import-post.cjs     # 导入 CLI 隔离测试
-│   ├── verify-view-counter.cjs  # 阅读量模块行为校验
 │   └── test-deploy.cjs         # 部署与回滚模拟测试
 ├── astro.config.mjs            # 站点地址、Markdown 插件与图片配置
 └── src/
@@ -62,10 +60,9 @@
     │   ├── Pagination.astro    # 静态页面与搜索结果分页
     │   ├── PostCard.astro      # 首页、分页、标签与搜索共用文章卡片
     │   ├── PrevNext.astro      # 上一篇/下一篇
-    │   ├── TableOfContents.astro # 可折叠文章目录与滚动高亮
-    │   └── ViewCounter.astro   # 阅读量统计与缓存
+    │   └── TableOfContents.astro # 可折叠文章目录与滚动高亮
     ├── layouts/BaseLayout.astro # 全局布局、导航、主题与 SEO
-    ├── scripts/                # 共享阅读量模块与搜索客户端
+    ├── scripts/archive-search.ts # 客户端搜索与分页渲染
     ├── lib/
     │   ├── github.ts           # 构建时获取仓库统计，失败时使用默认值
     │   └── pagination.ts       # 每页篇数与分页规则
@@ -100,11 +97,11 @@ npm run dev
 | `npx astro check` | 检查 Astro / TypeScript 诊断与内容 schema |
 | `npm run build` | 构建静态站点到 `dist/` |
 | `npm run preview` | 本地预览已生成的 `dist/` |
-| `npm run verify` | 导入/阅读量行为校验、类型检查、生产构建与构建产物校验 |
+| `npm run verify` | 导入行为校验、类型检查、生产构建与构建产物校验 |
 | `npm run verify:deploy` | 使用模拟命令验证真实 Bash 部署脚本，不连接服务器 |
 | `npm run import -- "path/to/article.md"` | 导入 Obsidian Markdown 文章 |
 
-提交前运行 `npm run verify`，会检查导入保护、共享阅读量缓存、生成路由、404 页面、社交分享图片、图片优化与资源预算。预算包括 CSS 原始体积 320 KiB、gzip 后 112 KiB、每个中文字体分片 64 KiB，以及搜索 HTML 48 KiB。字符范围声明增加 CSS 体积，使浏览器可以只下载所需中文字库分片。
+提交前运行 `npm run verify`，会检查导入保护、生成路由、404 页面、社交分享图片、图片优化与资源预算。预算包括 CSS 原始体积 320 KiB、gzip 后 112 KiB、每个中文字体分片 64 KiB，以及搜索 HTML 48 KiB。字符范围声明增加 CSS 体积，使浏览器可以只下载所需中文字库分片。
 
 修改部署逻辑时另运行 `npm run verify:deploy`。它会在临时目录运行真实的打包、切换和回滚脚本。Windows 可通过 `BASH_PATH` 指向 Git Bash。CI 会执行同样的行为校验和部署测试。
 
@@ -169,7 +166,6 @@ Astro 在 GitHub Actions 中生成静态站点。宿主机 Nginx 通过 `/var/ww
 
 - 使用 Linux、Bash、GNU coreutils、tar、gzip、awk、cmp、flock、curl 和由 systemd 管理的 Nginx。Nginx 的 `http` 块需包含 `/etc/nginx/sites-enabled/*`。
 - 按 `deploy/nginx.conf` 准备 `blog.cogod.cn` 的 DNS 和证书，保留 HTTP 的 ACME 验证目录 `/var/www/html`。HTTPS 静态站点使用自定义 404、尾斜杠跳转、gzip 和分类型缓存。
-- 保留独立的 Umami 和只读统计代理。`/umami/` 转发至 `127.0.0.1:3001`，固定的阅读量查询经限流和参数检查后转发至 `127.0.0.1:3002`，其他 `/api/views/` 请求返回 404。
 - 部署用户需能写入 `/var/www/my-blog`，Nginx 需能读取其中的静态文件。目录缺失时，脚本会通过 `sudo -n install -d` 创建并交给部署用户。首次安装或站点配置变更时，部署用户需能使用免密 sudo 备份、安装和恢复该站点配置及启用链接，执行 `nginx -t` 和 `systemctl reload nginx`。
 - 从旧版迁移时，首次发布前保留原来的博客容器和站点配置。若迁移失败，脚本会恢复原配置和启用链接，使流量回到旧服务。首次成功后，确认线上站点工作正常，再停用旧博客容器。发布脚本不会操作其他服务或清理原来的 `~/My-Blog`。
 
@@ -196,14 +192,13 @@ Astro 在 GitHub Actions 中生成静态站点。宿主机 Nginx 通过 `/var/ww
 | 配置 | 文件 |
 | --- | --- |
 | 站点域名、尾斜杠、Markdown 与图片处理 | `astro.config.mjs` |
-| 品牌、导航、SEO、Umami 脚本与备案信息 | `src/layouts/BaseLayout.astro` |
+| 品牌、导航、SEO 与备案信息 | `src/layouts/BaseLayout.astro` |
 | 首页文案与文章页作者信息 | `src/pages/index.astro`、`src/pages/posts/[...slug].astro` |
 | 字体、配色与双主题样式 | `src/styles/global.css`、`src/layouts/BaseLayout.astro` |
 | 每页文章数（当前为 6） | `src/lib/pagination.ts` |
 | GitHub 仓库统计地址与默认值 | `src/lib/github.ts` |
-| 阅读量 website ID | `src/scripts/view-counter.ts` |
 | 社交分享图片内容 | `src/pages/og-image.png.ts` |
-| 域名、证书、统计代理地址与 website ID | `deploy/nginx.conf` |
+| 域名、证书、静态路由与缓存 | `deploy/nginx.conf` |
 | 服务器发布目录、站点配置路径和 HTTPS 校验域名 | `deploy/release.sh` |
 
-迁移站点时同步更新域名、GitHub 链接、Umami website ID 和备案信息。GitHub Star/Fork 数量在构建时获取，接口不可用时使用默认值；推送、手动运行或每天的定时构建部署后更新展示。
+迁移站点时同步更新域名、GitHub 链接和备案信息。GitHub Star/Fork 数量在构建时获取，接口不可用时使用默认值。推送、手动运行或每天的定时构建部署后更新展示。

@@ -267,12 +267,12 @@ for (const stage of ['current', 'rollback', 'persistent-current']) {
   });
 }
 
-test('health manifest hashes local referenced assets and skips proxied analytics', () => {
+test('health manifest hashes local referenced assets and skips external URLs', () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'my-blog-health-test-'));
   try {
-    const files = { 'index.html': '<script src="/umami/script.js"></script><script src="/_astro/main.hash.js"></script><img srcset="/_astro/pic.webp 400w, /_astro/pic-large.webp 800w">',
+    const files = { 'index.html': '<script src="/_astro/main.hash.js"></script><img srcset="/_astro/pic.webp 400w, /_astro/pic-large.webp 800w">',
       'search/index.html': '<link href="/_astro/main.hash.css" rel="stylesheet">', 'tags/index.html': '<html>tags</html>',
-      'posts/example/index.html': '<script src="/api/status.js"></script>', '_astro/main.hash.js': 'javascript',
+      'posts/example/index.html': '<img src="https://example.org/external.png">', '_astro/main.hash.js': 'javascript',
       '_astro/main.hash.css': 'styles', '_astro/pic.webp': 'image', '_astro/pic-large.webp': 'large image' };
     for (const name of ['og-image.png', 'search.json', 'robots.txt', 'sitemap-index.xml', 'sitemap-0.xml']) files[name] = name;
     for (const [name, content] of Object.entries(files)) {
@@ -282,7 +282,7 @@ test('health manifest hashes local referenced assets and skips proxied analytics
     const manifest = createManifest(directory);
     assert(manifest.includes(`${crypto.createHash('sha256').update('javascript').digest('hex')}\t/_astro/main.hash.js`));
     assert(manifest.includes('/_astro/pic-large.webp'));
-    assert(!manifest.includes('/umami/') && !manifest.includes('/api/'));
+    assert(!manifest.includes('external.png'));
     fs.unlinkSync(path.join(directory, '_astro/main.hash.js'));
     assert.throws(() => createManifest(directory), /ENOENT|Missing deployment resource/);
   } finally {

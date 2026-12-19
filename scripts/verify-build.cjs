@@ -26,9 +26,6 @@ const nginx = fs.readFileSync(path.join(root, 'deploy', 'nginx.conf'), 'utf8');
 assert(nginx.includes(`$uri ~ ${canonicalRedirectSource}`), 'nginx has an unsafe canonical redirect');
 assert(nginx.includes('root /var/www/my-blog/current;'), 'nginx must serve the active release');
 assert(nginx.includes('error_page 404 /404.html;'), 'nginx must serve the custom 404 page');
-assert(nginx.includes('location ^~ /umami/'), 'Umami requests must bypass static routing');
-assert(nginx.includes('location ^~ /api/views/') && nginx.includes('limit_req zone=blog_views'),
-  'readership proxy must remain restricted');
 
 for (const url of ['/404.html', '/robots.txt', '/sitemap-0.xml', '/search.json', '/og-image.png', '/']) {
   assert(!canonicalRedirect.test(url), `static URL would be redirected: ${url}`);
@@ -88,11 +85,6 @@ const activeSearchHtml = searchHtml.replace(/<template\b[^>]*>[\s\S]*?<\/templat
 const searchIndex = JSON.parse(fs.readFileSync(path.join(dist, 'search.json'), 'utf8'));
 assert.equal((activeSearchHtml.match(/<article\b/g) || []).length, Math.min(6, searchIndex.length), 'search must render only the first page of cards');
 assert(Buffer.byteLength(searchHtml) < 48 * 1024, 'search HTML exceeds 48 KiB; check repeated scripts/cards');
-for (const file of htmlFiles) {
-  const html = fs.readFileSync(file, 'utf8');
-  // Astro may inline this small shared module once; it must never repeat per card.
-  assert((html.match(/__vc_data/g) || []).length <= 1, `view-counter code was duplicated into ${file}`);
-}
 assert(searchIndex.every((post) => typeof post.date === 'string' && Number.isFinite(Date.parse(post.date))), 'search index dates are missing or invalid');
 assert(plainArticle.includes('id="toc-mobile"'), 'article has no mobile directory');
 

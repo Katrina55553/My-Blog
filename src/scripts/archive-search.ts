@@ -57,7 +57,6 @@ async function initializeSearch() {
     time.textContent = new Date(post.date).toLocaleDateString('en-US', {
       year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC',
     });
-    card.querySelector<HTMLElement>('blog-view-counter')!.dataset.slug = post.slug;
     const tags = card.querySelector<HTMLElement>('[data-post-tags]')!;
     const tagTemplate = tags.querySelector('a')!;
     tags.replaceChildren(...post.tags.map((tag) => {

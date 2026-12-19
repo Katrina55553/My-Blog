@@ -1,6 +1,5 @@
 ---
 import type { CollectionEntry } from 'astro:content';
-import ViewCounter from './ViewCounter.astro';
 
 interface Props {
   post: CollectionEntry<'posts'>;
@@ -31,8 +30,6 @@ const formattedDate = date.toLocaleDateString('en-US', {
       data-entry-number={searchable ? '' : undefined}
     >{String(number).padStart(2, '0')}</span>
     <time class="label-caps text-ink-4" datetime={date.toISOString().slice(0, 10)} lang="en">{formattedDate}</time>
-    <span class="text-rule-2">·</span>
-    <ViewCounter slug={post.slug} />
   </div>
   <h3 class="font-display font-semibold text-ink text-2xl md:text-3xl tracking-tight mb-2 pl-11">
     <a

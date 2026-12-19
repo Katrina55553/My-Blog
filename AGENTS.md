@@ -4,14 +4,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 项目概述
 
-基于 Astro v5 的个人博客，TypeScript + Tailwind CSS v4。Markdown 文章通过 Content Collections 管理，支持标签系统、Shiki 代码高亮、Mermaid 图表、LaTeX 公式、客户端搜索、Umami 统计。
+基于 Astro v5 的个人博客，TypeScript + Tailwind CSS v4。Markdown 文章通过 Content Collections 管理，支持标签系统、Shiki 代码高亮、Mermaid 图表、LaTeX 公式和客户端搜索。
 
 ## 常用命令
 
 ```bash
 npm run dev          # 开发服务器 http://localhost:4321
 npm run build        # 生产构建
-npm run verify       # 导入/阅读量行为校验 + 类型检查 + 构建 + 产物校验
+npm run verify       # 导入行为校验 + 类型检查 + 构建 + 产物校验
 npm run verify:deploy # Bash 部署及回滚模拟测试（不连接服务器）
 npm run preview      # 预览构建结果
 npm run import       # 导入文章: npm run import "path/to/article.md"
@@ -22,7 +22,7 @@ npx astro check      # TypeScript 类型检查
 
 本项目无额外单元测试框架。提交前运行 `npm run verify`，包含：
 
-1. 导入 CLI 的隔离测试与共享阅读量模块行为校验
+1. 导入 CLI 的隔离测试
 2. `npx astro check` — TypeScript 类型检查
 3. `npm run build` — 保证站点可成功构建
 4. `node scripts/verify-build.cjs` — 路由、图片、字体分片、搜索首屏与资源预算
@@ -69,9 +69,9 @@ src/
 ├── components/
 │   ├── Pagination.astro       # 分页导航（首页 + 分页页共用）
 │   ├── PrevNext.astro         # 文章底部上一篇/下一篇
-│   ├── TableOfContents.astro  # 文章目录
-│   └── ViewCounter.astro      # 阅读量自定义元素（逻辑在 scripts/view-counter.ts）
-├── scripts/                  # 共享阅读量与按页创建卡片的搜索客户端
+│   ├── PostCard.astro         # 首页、分页、标签与搜索共用文章卡片
+│   └── TableOfContents.astro  # 文章目录
+├── scripts/archive-search.ts # 客户端搜索与按页创建卡片
 ├── layouts/
 │   └── BaseLayout.astro       # 全局布局（暗色主题、响应式导航、SEO meta）
 ├── pages/
@@ -119,7 +119,7 @@ description: 文章摘要
 
 ### 宿主机 Nginx
 
-`deploy/nginx.conf` 合并了 HTTPS、静态站点、缓存与统计代理配置。站点根目录 `/var/www/my-blog/current` 是软链接，指向 `releases/<提交号>.<随机串>/dist`。构建和校验在 CI 中完成，服务器只处理静态发布包。
+`deploy/nginx.conf` 配置 HTTPS、静态路由与缓存。站点根目录 `/var/www/my-blog/current` 是软链接，指向 `releases/<提交号>.<随机串>/dist`。构建和校验在 CI 中完成，服务器只处理静态发布包。
 
 ### Nginx 路由规则
 
@@ -127,9 +127,7 @@ description: 文章摘要
 |------|----------|
 | `/_astro/*` | 1 年，immutable（打包哈希文件名） |
 | `/images/*` 及常见图片 | 30 天，public |
-| `/umami/*` | 反代到本机 Umami |
 | `/sitemap*` `/robots*` `/rss*` | 1 小时，public |
-| 固定的 `/api/views/websites/.../metrics` | 宿主机 nginx 限速后反代到本机只读统计代理 |
 | 其他 HTML | 不缓存（内容更新即时生效） |
 
 额外：gzip 压缩、安全头（X-Frame-Options / X-Content-Type-Options / Referrer-Policy）。
