@@ -11,7 +11,6 @@
   font-weight: 400;
   src: url("@fontsource/dancing-script/files/dancing-script-latin-400-normal.woff2") format("woff2");
 }
-/* Noto Serif SC is imported by BaseLayout with unicode-range slices. */
 @plugin "@tailwindcss/typography";
 
 /* =========================================================
@@ -23,6 +22,9 @@
 
 /* ----- Semantic tokens (switchable) ----- */
 :root {
+  /* BaseLayout's original slices cover development and characters outside the build. */
+  --chinese-serif: "Noto Serif SC Site", "Noto Serif SC";
+
   /* Paper tones — light */
   --paper: #f4ede0;
   --paper-2: #ede4d3;
@@ -107,10 +109,10 @@
 /* ----- Map tokens to Tailwind theme (inline = switchable) ----- */
 @theme inline {
   /* Typography */
-  --font-display: "Fraunces Variable", "Noto Serif SC", Georgia, serif;
-  --font-serif: "Newsreader Variable", "Noto Serif SC", Georgia, serif;
-  --font-newsreader: "Newsreader Variable", "Noto Serif SC", Georgia, serif;
-  --font-mono: "JetBrains Mono Variable", "Fira Code", "Cascadia Code", "Noto Serif SC", monospace;
+  --font-display: "Fraunces Variable", var(--chinese-serif), Georgia, serif;
+  --font-serif: "Newsreader Variable", var(--chinese-serif), Georgia, serif;
+  --font-newsreader: "Newsreader Variable", var(--chinese-serif), Georgia, serif;
+  --font-mono: "JetBrains Mono Variable", "Fira Code", "Cascadia Code", var(--chinese-serif), monospace;
 
   /* Paper tones */
   --color-paper: var(--paper);
@@ -468,8 +470,10 @@ html[lang="zh-CN"] h1 {
   from { opacity: 0; transform: translateY(0.5rem); }
   to { opacity: 1; transform: translateY(0); }
 }
-.reveal {
-  animation: ink-rise 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+@media (prefers-reduced-motion: no-preference) {
+  .reveal {
+    animation: ink-rise 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
 }
 
 /* ===== Theme toggle (sun / moon swap) ===== */

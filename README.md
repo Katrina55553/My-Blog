@@ -8,8 +8,8 @@
 ## 特性
 
 - **Ink & Vellum / Ink & Midnight 双主题**：暖羊皮纸亮色与暖午夜暗色，支持系统偏好、本地持久化和跨标签页同步。
-- **阅读排版**：自托管 Fraunces、Newsreader、Noto Serif SC 等字体；中文字库按 `unicode-range` 分片加载，保留 400/600 字重；列表在桌面端使用双栏布局。
-- **内容导航**：文章按日期降序排列，首页每页 6 篇；支持标签总览、标签筛选和按年份归档的搜索页。
+- **阅读排版**：自托管 Fraunces、Newsreader、Noto Serif SC 等字体。生产构建按全站用字裁剪中文字体，保留 400/600 字重，浏览器按 `unicode-range` 加载所需分片。桌面端文章列表采用双栏布局。
+- **内容导航**：首页和标签详情按日期降序排列，每页 6 篇，搜索页按年份归档。标签总览和详情页的入场延迟最多 450 毫秒，系统开启“减少动态效果”时直接显示内容。
 - **客户端搜索**：静态首屏仅 6 篇，通过元数据索引匹配标题、标签和摘要，按页创建卡片；关键词与页码保存在 URL 中，支持前进后退和无 JavaScript 浏览入口。
 - **Markdown 增强**：Shiki 代码高亮与一键复制、KaTeX 数学公式、按需加载并随主题切换重绘的 Mermaid 图表。
 - **文章阅读**：桌面可折叠目录侧栏、移动端浮动折叠目录与滚动高亮、预计阅读时间、上一篇/下一篇导航。
@@ -40,6 +40,7 @@
 .
 ├── .github/workflows/deploy.yml # main 分支校验与自动部署
 ├── deploy/
+│   ├── plan.mjs                # 比较线上版本，决定是否需要构建与发布
 │   ├── nginx.conf              # 宿主机 HTTPS、静态路由与缓存
 │   ├── health-manifest.cjs     # 生成关键页面和资源的校验清单
 │   └── release.sh              # 原子切换、HTTPS 校验与失败回滚
@@ -47,8 +48,10 @@
 ├── scripts/
 │   ├── import-post.cjs          # 导入 Obsidian 文章与图片
 │   ├── compress-images.cjs      # PNG 图片压缩工具
+│   ├── chinese-fonts.mjs        # 按生成页面裁剪中文字体并生成分片样式
 │   ├── verify-build.cjs         # 构建产物校验
 │   ├── test-import-post.cjs     # 导入 CLI 隔离测试
+│   ├── test-github.mjs          # GitHub 统计回退与定时发布测试
 │   └── test-deploy.cjs         # 部署与回滚模拟测试
 ├── astro.config.mjs            # 站点地址、Markdown 插件与图片配置
 └── src/
@@ -64,16 +67,17 @@
     ├── layouts/BaseLayout.astro # 全局布局、导航、主题与 SEO
     ├── scripts/archive-search.ts # 客户端搜索与分页渲染
     ├── lib/
-    │   ├── github.ts           # 构建时获取仓库统计，失败时使用默认值
+    │   ├── github.ts           # 获取仓库统计，失败时复用上次有效数据
     │   └── pagination.ts       # 每页篇数与分页规则
     ├── pages/
     │   ├── index.astro         # 首页
     │   ├── page/[page].astro   # 静态分页页
     │   ├── posts/[...slug].astro # 文章详情
     │   ├── tags/index.astro    # 标签总览
-    │   ├── tags/[tag].astro    # 标签筛选
+    │   ├── tags/[tag]/[...page].astro # 标签筛选与静态分页
     │   ├── search.astro        # 按年份归档、实时搜索与分页
     │   ├── search.json.ts      # 构建时生成的文章元数据 JSON
+    │   ├── site-state.json.ts  # 当前发布的内容摘要、页脚年份与仓库统计
     │   ├── robots.txt.ts       # 爬虫规则
     │   ├── og-image.png.ts     # 构建时生成社交分享图片
     │   └── 404.astro           # 自定义 404 页面
@@ -82,7 +86,7 @@
 
 ## 本地开发
 
-使用 Node.js 22（与 GitHub Actions 一致）及 npm，在项目根目录运行：
+使用最新的 Node.js 22.x（与 GitHub Actions 一致）及 npm，在项目根目录运行：
 
 ```bash
 npm ci
@@ -97,13 +101,21 @@ npm run dev
 | `npx astro check` | 检查 Astro / TypeScript 诊断与内容 schema |
 | `npm run build` | 构建静态站点到 `dist/` |
 | `npm run preview` | 本地预览已生成的 `dist/` |
-| `npm run verify` | 导入行为校验、类型检查、生产构建与构建产物校验 |
+| `npm run verify` | 导入行为、统计回退与定时发布测试，类型检查、生产构建与产物校验 |
 | `npm run verify:deploy` | 使用模拟命令验证真实 Bash 部署脚本，不连接服务器 |
 | `npm run import -- "path/to/article.md"` | 导入 Obsidian Markdown 文章 |
 
 提交前运行 `npm run verify`，会检查导入保护、生成路由、404 页面、社交分享图片、图片优化与资源预算。预算包括 CSS 原始体积 320 KiB、gzip 后 112 KiB、每个中文字体分片 64 KiB，以及搜索 HTML 48 KiB。字符范围声明增加 CSS 体积，使浏览器可以只下载所需中文字库分片。
 
 修改部署逻辑时另运行 `npm run verify:deploy`。它会在临时目录运行真实的打包、切换和回滚脚本。Windows 可通过 `BASH_PATH` 指向 Git Bash。CI 会执行同样的行为校验和部署测试。
+
+### 中文字体加载
+
+`npm run build` 在页面生成后，从 HTML 收集汉字和中式标点。首页、搜索页和标签总览共享首组字形，其他列表和文章正文按需补充。三个入口页预加载首组的两种字重。新增文章只需正常构建，分片和样式文件按内容哈希命名。裁剪工具仅在构建时运行。
+
+开发服务器使用原始 Fontsource 分片。生产页面也保留这些分片，供生僻字、符号和搜索框新输入的文字回退。检查生产效果请运行 `npm run build` 和 `npm run preview`。
+
+`npm run verify` 核对字重、字形覆盖、文件摘要和分片大小。按页面匹配的站点子集同时计入两个字重，三个入口页各限 176 KiB，其余页面各限 640 KiB。这个静态预算不含按需回退的原始字体。实测时在浏览器清空缓存，筛选 `noto-serif-sc` 请求即可查看包含回退的下载量。
 
 ## 添加文章
 
@@ -147,6 +159,16 @@ npm run import -- "path/to/article.md" --force
 
 导入后检查或补齐 frontmatter，确认日期、标签与图片引用，并按需将文章文件名改为英文 slug。运行 `npm run verify` 并在本地预览确认后，再提交并推送到 `main` 分支触发部署。
 
+### 已发布文章改名
+
+修改已发布文章的 slug 时，在 `deploy/nginx.conf` 的 `map $blog_post_slug $blog_post_redirect` 中添加一行，左侧写旧 slug，右侧写带尾斜杠的最终路径。中文旧名直接写原文。若文章多次改名，将所有旧名都指向最新路径，避免多次跳转。
+
+```nginx
+st-table    /posts/lanqiao-2022-national-a/;
+```
+
+Nginx 会将旧地址的 HTTP 和 HTTPS 请求一次性 301 跳转到新的 HTTPS 地址，兼容有无尾斜杠及 `/index.html`，保留查询参数。`npm run verify` 会检查重复旧名、与现有页面的冲突及目标页面是否存在。Astro 开发和预览服务器不会执行 Nginx 规则。
+
 ## 宿主机 Nginx 部署
 
 Astro 在 GitHub Actions 中生成静态站点。宿主机 Nginx 通过 `/var/www/my-blog/current` 读取构建产物。服务器无需安装 Node.js、Git 或容器运行时，也无需保留源码仓库。
@@ -171,7 +193,13 @@ Astro 在 GitHub Actions 中生成静态站点。宿主机 Nginx 通过 `/var/ww
 
 ### GitHub Actions 自动部署
 
-推送到 `main`、手动运行 `Deploy` 或每天北京时间 `03:17` 都会触发 `.github/workflows/deploy.yml`。定时构建用于刷新 GitHub Star/Fork 数量。工作流沿用 `deploy-production` 并发组，服务器端通过 `flock` 避免同时切换站点。
+推送到 `main`、手动运行 `Deploy` 或每天北京时间 `03:17` 都会触发 `.github/workflows/deploy.yml`。推送和手动运行始终构建发布。工作流沿用 `deploy-production` 并发组，服务器端通过 `flock` 避免同时切换站点。
+
+每天的定时任务在安装依赖前读取线上 `/site-state.json`，比较站点源码与发布配置的摘要、页脚年份、Star 和 Fork 数量。全部相同时跳过安装、构建和发布。首次上线、线上记录不可读或任一项变化时照常发布。该文件和网页一起切换、校验与回滚，发布失败后下次仍会对照实际在线版本重试。
+
+GitHub API 返回有效数据后，项目将统计保存到 Git 忽略的 `.astro/github-repo-stats.json`。本地构建直接复用该文件，Actions 通过缓存跨次运行保留它。CI 的发布判断和页面构建共用同一份统计，每次运行只请求一次 GitHub API。
+
+请求超时、被限流或响应无效时沿用上次的有效统计。CI 会根据 `observedAt` 选取缓存和线上记录中较新的一份。这个时间只在统计值变化时更新，不参与是否发布的判断。没有可用记录时保留仓库链接并隐藏数字，真实的零值正常显示。
 
 需要立即刷新时，在 Actions 的 `Deploy` 工作流中点击 `Run workflow`，选择 `main` 分支。定时运行可能延迟，详见 [GitHub 定时工作流说明](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)。
 
@@ -196,9 +224,10 @@ Astro 在 GitHub Actions 中生成静态站点。宿主机 Nginx 通过 `/var/ww
 | 首页文案与文章页作者信息 | `src/pages/index.astro`、`src/pages/posts/[...slug].astro` |
 | 字体、配色与双主题样式 | `src/styles/global.css`、`src/layouts/BaseLayout.astro` |
 | 每页文章数（当前为 6） | `src/lib/pagination.ts` |
-| GitHub 仓库统计地址与默认值 | `src/lib/github.ts` |
+| GitHub 仓库统计地址与缓存 | `src/lib/github.ts` |
+| 定时发布判断、线上记录地址与内容摘要范围 | `deploy/plan.mjs`、`.github/workflows/deploy.yml` |
 | 社交分享图片内容 | `src/pages/og-image.png.ts` |
 | 域名、证书、静态路由与缓存 | `deploy/nginx.conf` |
 | 服务器发布目录、站点配置路径和 HTTPS 校验域名 | `deploy/release.sh` |
 
-迁移站点时同步更新域名、GitHub 链接和备案信息。GitHub Star/Fork 数量在构建时获取，接口不可用时使用默认值。推送、手动运行或每天的定时构建部署后更新展示。
+迁移站点时同步更新域名、GitHub 链接和备案信息，包括 `deploy/plan.mjs` 中读取线上版本的地址。

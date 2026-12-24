@@ -16,7 +16,42 @@ permissions:
   contents: read
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.decision.outputs.publish }}
+      content: ${{ steps.decision.outputs.content }}
+      stats: ${{ steps.decision.outputs.stats }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          path: .astro/github-repo-stats.json
+          key: blog-github-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: blog-github-v1-
+      - name: Check content and GitHub counts
+        id: decision
+        run: |
+          set -euo pipefail
+          # Git trees include names as well as contents, including article slug changes.
+          BLOG_CONTENT_HASH=$(git ls-tree -z HEAD -- src public astro.config.mjs package.json package-lock.json tsconfig.json scripts/chinese-fonts.mjs deploy | sha256sum | cut -d' ' -f1)
+          export BLOG_CONTENT_HASH
+          echo 'previous=${{ hashFiles('.astro/github-repo-stats.json') }}' >> "$GITHUB_OUTPUT"
+          node --experimental-strip-types deploy/plan.mjs
+      - uses: actions/cache/save@v4
+        continue-on-error: true
+        if: hashFiles('.astro/github-repo-stats.json') != '' && hashFiles('.astro/github-repo-stats.json') != steps.decision.outputs.previous
+        with:
+          path: .astro/github-repo-stats.json
+          key: blog-github-v1-${{ github.run_id }}-${{ github.run_attempt }}
+
   build:
+    needs: plan
+    if: needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-latest
     outputs:
       artifact_name: ${{ steps.package.outputs.artifact_name }}
@@ -29,6 +64,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run verify
+        env:
+          BLOG_CONTENT_HASH: ${{ needs.plan.outputs.content }}
+          BLOG_GITHUB_STATS: ${{ needs.plan.outputs.stats }}
       - run: npm run verify:deploy
       - name: Package the verified static site
         id: package

@@ -1,7 +1,9 @@
 const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { gzipSync } = require('node:zlib');
+const { create: readFont } = require('fontkitten');
 
 const root = path.resolve(__dirname, '..');
 const dist = path.join(root, 'dist');
@@ -20,6 +22,27 @@ const assetFiles = filesUnder(path.join(dist, '_astro'));
 
 assert(fs.existsSync(path.join(dist, '404.html')), 'custom 404 page was not built');
 
+const siteState = JSON.parse(fs.readFileSync(path.join(dist, 'site-state.json'), 'utf8'));
+const home = fs.readFileSync(path.join(dist, 'index.html'), 'utf8');
+assert.equal(siteState.year, new Date().getFullYear());
+if (siteState.content !== null) assert.match(siteState.content, /^[a-f0-9]{64}$/);
+if (process.env.BLOG_CONTENT_HASH !== undefined) assert.equal(siteState.content, process.env.BLOG_CONTENT_HASH);
+if (process.env.BLOG_GITHUB_STATS !== undefined) {
+  assert.deepEqual(siteState.stats, JSON.parse(process.env.BLOG_GITHUB_STATS), 'build used different counts from the plan');
+}
+assert(home.includes('href="https://github.com/Katrina55553/My-Blog"'), 'missing repository link');
+if (siteState.stats === null) {
+  assert(!home.includes('class="github-badge-stats '), 'unavailable GitHub counts should be hidden');
+} else {
+  const { stars, forks, observedAt } = siteState.stats;
+  assert([stars, forks].every(n => Number.isSafeInteger(n) && n >= 0));
+  assert(Number.isSafeInteger(observedAt) && observedAt > 0);
+  const label = `${stars} ${stars === 1 ? 'star' : 'stars'}, ${forks} ${forks === 1 ? 'fork' : 'forks'}`;
+  assert(home.includes(`aria-label="${label}"`), 'repository badge disagrees with the published state');
+  const badge = home.split('class="github-badge-stats ')[1]?.split('</a>')[0] ?? '';
+  assert.deepEqual([...badge.matchAll(/<span>(\d+)<\/span>/g)].map(m => Number(m[1])), [stars, forks]);
+}
+
 const canonicalRedirectSource = '^/[^.]*[^/]$';
 const canonicalRedirect = new RegExp(canonicalRedirectSource);
 const nginx = fs.readFileSync(path.join(root, 'deploy', 'nginx.conf'), 'utf8');
@@ -34,6 +57,7 @@ for (const url of ['/posts/docker-guide', '/posts/not-found', '/page/2', '/tags/
   assert(canonicalRedirect.test(url), `extensionless page would not be canonicalized: ${url}`);
 }
 
+const builtUrls = new Set();
 for (const file of files) {
   const relative = path.relative(dist, file).replaceAll(path.sep, '/');
   const url = relative === 'index.html'
@@ -42,7 +66,27 @@ for (const file of files) {
       ? `/${relative.slice(0, -'index.html'.length)}`
       : `/${relative}`;
   assert(!canonicalRedirect.test(url), `built URL would be redirected: ${url}`);
+  builtUrls.add(url);
 }
+
+// Read the same alias table shipped to Nginx. Every target must be a real
+// article, and no alias may intercept an existing page (including a target).
+const redirectMap = nginx.match(/map\s+\$blog_post_slug\s+\$blog_post_redirect\s*\{([^}]*)\}/);
+assert(redirectMap, 'missing Nginx post redirect map');
+const aliases = new Set();
+for (const raw of redirectMap[1].split('\n')) {
+  const line = raw.split('#')[0].trim();
+  if (!line || /^default\s+"";$/.test(line)) continue;
+  const entry = line.match(/^([\p{L}\d_-]+)\s+(\/posts\/[a-z0-9_-]+\/);$/u);
+  assert(entry, `invalid post redirect: ${line}`);
+  const [, slug, target] = entry;
+  const source = `/posts/${slug.toLowerCase()}/`;
+  assert(!aliases.has(source), `duplicate post redirect: ${source}`);
+  assert(!builtUrls.has(source), `post redirect shadows a published page: ${source}`);
+  assert(builtUrls.has(target), `missing post redirect target: ${source} -> ${target}`);
+  aliases.add(source);
+}
+assert(aliases.size > 0, 'empty Nginx post redirect map');
 
 const og = fs.readFileSync(path.join(dist, 'og-image.png'));
 assert.equal(og.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', 'OG image is not a PNG');
@@ -61,11 +105,75 @@ const cssGzipBytes = cssSources.reduce((sum, source) => sum + gzipSync(source).l
 assert(cssBytes < 320 * 1024, `CSS budget exceeded: ${cssBytes} bytes`);
 assert(cssGzipBytes < 112 * 1024, `Compressed CSS budget exceeded: ${cssGzipBytes} bytes`);
 const chineseFonts = assetFiles.filter((file) => path.basename(file).startsWith('noto-serif-sc-'));
-assert(chineseFonts.length > 0, 'Chinese font slices were not emitted');
-assert(cssSources.some((source) => source.toString().includes('unicode-range:')), 'font unicode ranges were lost');
+assert(chineseFonts.some(file => /noto-serif-sc-\d+-/.test(file)), 'missing Fontsource fallback slices');
 for (const file of chineseFonts) {
   assert(file.endsWith('.woff2'), `unexpected Chinese font format: ${file}`);
   assert(fs.statSync(file).size < 64 * 1024, `Chinese font slice exceeds 64 KiB: ${file}`);
+}
+
+// Check the deployed stylesheet and the font files it actually references.
+function readHashedAsset(file) {
+  const bytes = fs.readFileSync(file);
+  const hash = createHash('sha256').update(bytes).digest('hex').slice(0, 16);
+  assert(path.basename(file).includes(`.${hash}.`), `incorrect asset hash: ${file}`);
+  return bytes;
+}
+
+const siteCss = cssFiles.find(file => path.basename(file).startsWith('chinese-fonts.'));
+assert(siteCss, 'missing Chinese subset stylesheet');
+assert(fs.existsSync(path.join(dist, 'noto-serif-sc-license.txt')), 'missing Noto Serif SC license');
+const siteHref = '/_astro/' + path.basename(siteCss);
+const coverage = new Map([[400, new Map()], [600, new Map()]]);
+const sliceSizes = new Map();
+for (const face of readHashedAsset(siteCss).toString().trim().split('\n')) {
+  const weight = Number(face.match(/font-weight:(\d+)/)?.[1]);
+  const filename = face.match(/url\(\/_astro\/(noto-serif-sc-site-[\w.-]+\.woff2)\)/)?.[1];
+  const chars = coverage.get(weight);
+  assert(chars && filename && face.includes('font-display:swap'), `invalid font face: ${filename}`);
+  const bytes = readHashedAsset(path.join(dist, '_astro', filename));
+  sliceSizes.set(filename, bytes.length);
+  const font = readFont(bytes);
+  assert.equal(font['OS/2'].usWeightClass, weight, `unexpected font weight: ${filename}`);
+  for (const [, hex] of face.matchAll(/U\+([0-9a-f]+)/gi)) {
+    const code = parseInt(hex, 16);
+    assert(!chars.has(code) && font.hasGlyphForCodePoint(code), `missing or duplicate U+${hex}: ${filename}`);
+    chars.set(code, filename);
+  }
+}
+
+const chineseChars = text => new Set(text.match(/[\p{Script=Han}\u3000-\u303f\uff00-\uffef]/gu));
+const siteChars = chineseChars(allHtml);
+for (const [weight, chars] of coverage) {
+  const source = readFont(fs.readFileSync(require.resolve(
+    `@fontsource/noto-serif-sc/files/noto-serif-sc-chinese-simplified-${weight}-normal.woff2`,
+  )));
+  for (const char of siteChars) {
+    const code = char.codePointAt(0);
+    if (source.hasGlyphForCodePoint(code)) assert(chars.has(code), `missing ${weight} glyph: ${char}`);
+  }
+}
+
+// Count each matching or preloaded site slice once, conservatively including both weights.
+const pageFonts = new Map();
+for (const file of htmlFiles) {
+  const html = fs.readFileSync(file, 'utf8');
+  assert(html.includes(`rel="stylesheet" href="${siteHref}"`), `missing font stylesheet: ${file}`);
+  const slices = new Set();
+  for (const [, name] of html.matchAll(/href="\/_astro\/(noto-serif-sc-site-[\w.-]+\.woff2)"/g)) {
+    assert(sliceSizes.has(name), `unknown preloaded font: ${name}`);
+    slices.add(name);
+  }
+  for (const char of chineseChars(html)) {
+    for (const chars of coverage.values()) {
+      const name = chars.get(char.codePointAt(0));
+      if (name) slices.add(name);
+    }
+  }
+  const size = [...slices].reduce((sum, name) => sum + sliceSizes.get(name), 0);
+  const route = path.relative(dist, file).replaceAll(path.sep, '/');
+  const entry = ['index.html', 'tags/index.html', 'search/index.html'].includes(route);
+  assert(size <= (entry ? 176 : 640) * 1024, `Chinese subset budget exceeded: ${route} (${size} bytes)`);
+  pageFonts.set(route, size);
 }
 
 const imageArticle = fs.readFileSync(
@@ -83,10 +191,40 @@ assert(!plainArticle.includes('katex.min.'), 'KaTeX CSS loaded on a non-math art
 const searchHtml = fs.readFileSync(path.join(dist, 'search', 'index.html'), 'utf8');
 const activeSearchHtml = searchHtml.replace(/<template\b[^>]*>[\s\S]*?<\/template>/gi, '');
 const searchIndex = JSON.parse(fs.readFileSync(path.join(dist, 'search.json'), 'utf8'));
-assert.equal((activeSearchHtml.match(/<article\b/g) || []).length, Math.min(6, searchIndex.length), 'search must render only the first page of cards');
+const pageSize = 6;
+assert.equal((activeSearchHtml.match(/<article\b/g) || []).length, Math.min(pageSize, searchIndex.length), 'search must render only the first page of cards');
 assert(Buffer.byteLength(searchHtml) < 48 * 1024, 'search HTML exceeds 48 KiB; check repeated scripts/cards');
 assert(searchIndex.every((post) => typeof post.date === 'string' && Number.isFinite(Date.parse(post.date))), 'search index dates are missing or invalid');
 assert(plainArticle.includes('id="toc-mobile"'), 'article has no mobile directory');
+
+function readTagPage(route) {
+  const html = fs.readFileSync(path.join(dist, route, 'index.html'), 'utf8');
+  for (const [, delay] of html.matchAll(/animation-delay:\s*(\d+)ms/g)) {
+    assert(Number(delay) <= 450, `reveal delay exceeds 450ms on ${route}`);
+  }
+  return html;
+}
+
+readTagPage('/tags/');
+for (const tag of new Set(searchIndex.flatMap((post) => post.tags))) {
+  const posts = searchIndex.filter((post) => post.tags.includes(tag));
+  const total = Math.ceil(posts.length / pageSize);
+  const base = '/tags/' + tag + '/';
+  const pageUrl = (n) => n === 1 ? base : base + 'page/' + n + '/';
+  assert(!builtUrls.has(base + 'page/1/'), 'duplicate first page for ' + tag);
+  for (let current = 1; current <= total; current++) {
+    const route = pageUrl(current);
+    const html = readTagPage(route);
+    const start = (current - 1) * pageSize;
+    const slugs = Array.from(html.matchAll(/href="\/posts\/([^"]+)\/"/g), (match) => match[1]);
+    assert.deepEqual(slugs, posts.slice(start, start + pageSize).map((post) => post.slug), 'wrong articles on ' + route);
+    const links = [...html.matchAll(/<a href="([^"]+)" data-page="(\d+)"/g)];
+    assert.equal(links.length > 0, total > 1, 'unexpected pagination on ' + route);
+    for (const [, href, page] of links) {
+      assert.equal(decodeURIComponent(href), pageUrl(Number(page)), 'wrong pagination link on ' + route);
+    }
+  }
+}
 
 for (const match of allHtml.matchAll(/href="(\/posts\/[^"#?]+)"/g)) {
   assert(match[1].endsWith('/'), `non-canonical post URL found: ${match[1]}`);
@@ -101,4 +239,4 @@ assert(
   'numbered sitemap was not built',
 );
 
-console.log(`Build verification passed: ${htmlFiles.length} HTML files, ${cssBytes} CSS bytes (${cssGzipBytes} gzip), ${chineseFonts.length} Chinese font slices.`);
+console.log(`Build verification passed: ${htmlFiles.length} HTML files, ${aliases.size} post redirects, ${cssBytes} CSS bytes (${cssGzipBytes} gzip), Chinese subset bytes: ${pageFonts.get('index.html')} home, ${Math.max(...pageFonts.values())} max.`);

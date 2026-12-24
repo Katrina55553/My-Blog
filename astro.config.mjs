@@ -5,6 +5,7 @@ import sitemap from '@astrojs/sitemap';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import rehypeSlug from 'rehype-slug';
+import { chineseFonts } from './scripts/chinese-fonts.mjs';
 
 /** @type {import('vite').Plugin} */
 const katexWoff2Only = {
@@ -35,7 +36,7 @@ const fontsourceWoff2Only = {
 export default defineConfig({
   site: 'https://blog.cogod.cn',
   trailingSlash: 'always',
-  integrations: [sitemap()],
+  integrations: [sitemap(), chineseFonts()],
   prefetch: {
     prefetchAll: false,
     defaultStrategy: 'hover',

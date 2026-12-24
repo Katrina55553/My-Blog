@@ -16,9 +16,8 @@ const pageClass = 'font-mono text-sm min-w-7 sm:min-w-9 h-9 px-1 flex items-cent
 const ellipsisClass = 'font-mono text-sm min-w-7 sm:min-w-9 h-9 flex items-center justify-center text-ink-4';
 
 function pageUrl(p: number) {
-  if (client) return p === 1 ? queryPath : `${queryPath}?page=${p}`;
-  if (p === 1) return '/';
-  return `/${base}page/${p}/`.replace(/\/+/g, '/');
+  if (p === 1) return queryPath;
+  return client ? `${queryPath}?page=${p}` : `${queryPath}page/${p}/`;
 }
 ---
 

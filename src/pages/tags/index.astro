@@ -16,8 +16,8 @@ const maxCount = sortedTags[0]?.[1] ?? 1;
 ---
 
 <BaseLayout title="标签" description="Katrina 的博客的全部标签" wide="listing">
-  <section class="reveal">
-    <header class="mb-12">
+  <section>
+    <header class="reveal mb-12">
       <h1 class="font-display font-semibold text-ink tracking-tight text-4xl md:text-5xl leading-[1.05] mb-3">
         标签
       </h1>
@@ -28,13 +28,13 @@ const maxCount = sortedTags[0]?.[1] ?? 1;
 
     <div class="flex flex-wrap gap-3">
       {sortedTags.map(([tag, count], i) => {
-        // scale weight by frequency, like an editorial tag cloud
-        const scale = 0.85 + (count / maxCount) * 0.6;
+        // Let the layout reserve room for larger labels, even with motion disabled.
+        const fontSize = 0.85 + (count / maxCount) * 0.6;
         return (
           <a
             href={`/tags/${tag}/`}
             class="group inline-flex items-baseline gap-2 border border-rule bg-paper-2/60 hover:bg-paper-3 hover:border-vermilion/40 px-4 py-2.5 no-underline transition-colors reveal"
-            style={`animation-delay: ${i * 30}ms; transform: scale(${scale}); transform-origin: center;`}
+            style={`animation-delay: ${Math.min(i * 30, 450)}ms; font-size: ${fontSize}rem;`}
           >
             <span class="font-display font-semibold text-ink group-hover:text-vermilion transition-colors">
               <span class="text-vermilion">#</span>{tag}

@@ -14,8 +14,8 @@ interface Props {
 const { title, description, pageType = 'website', wide = false } = Astro.props;
 const fullTitle = `${title} | Katrina's blog`;
 const githubStats = await getGitHubRepoStats();
-const starLabel = `${githubStats.stars} ${githubStats.stars === 1 ? 'star' : 'stars'}`;
-const forkLabel = `${githubStats.forks} ${githubStats.forks === 1 ? 'fork' : 'forks'}`;
+const starLabel = githubStats && `${githubStats.stars} ${githubStats.stars === 1 ? 'star' : 'stars'}`;
+const forkLabel = githubStats && `${githubStats.forks} ${githubStats.forks === 1 ? 'fork' : 'forks'}`;
 const containerClass = wide === 'listing'
   ? 'max-w-[90rem] lg:px-12'
   : wide ? 'max-w-6xl' : 'max-w-3xl';
@@ -108,7 +108,7 @@ const containerClass = wide === 'listing'
             </span>
             <span class="flex flex-col gap-1">
               <span class="github-badge-name text-xs leading-4">My-Blog</span>
-              <span class="github-badge-stats flex items-center gap-2.5 font-mono text-[11px] leading-none" aria-label={`${starLabel}, ${forkLabel}`}>
+              {githubStats && <span class="github-badge-stats flex items-center gap-2.5 font-mono text-[11px] leading-none" aria-label={`${starLabel}, ${forkLabel}`}>
                 <span class="flex items-center gap-1" title={starLabel}>
                   <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" d="m12 3 2.78 5.63 6.22.9-4.5 4.38 1.06 6.19L12 17.18l-5.56 2.92 1.06-6.19L3 9.53l6.22-.9L12 3Z" />
@@ -124,7 +124,7 @@ const containerClass = wide === 'listing'
                   </svg>
                   <span>{githubStats.forks}</span>
                 </span>
-              </span>
+              </span>}
             </span>
           </a>
         </div>

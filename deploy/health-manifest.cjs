@@ -42,7 +42,7 @@ function createManifest(distDirectory) {
     }
   }
   // Include the social image and the public search/feed endpoints as well.
-  for (const resource of ['/og-image.png', '/search.json', '/robots.txt', '/sitemap-index.xml', '/sitemap-0.xml']) add(resource);
+  for (const resource of ['/og-image.png', '/search.json', '/site-state.json', '/robots.txt', '/sitemap-index.xml', '/sitemap-0.xml']) add(resource);
   return [...resources].map(([url, file]) => {
     const checksum = crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
     return `${checksum}\t${url}`;

@@ -274,12 +274,13 @@ test('health manifest hashes local referenced assets and skips external URLs', (
       'search/index.html': '<link href="/_astro/main.hash.css" rel="stylesheet">', 'tags/index.html': '<html>tags</html>',
       'posts/example/index.html': '<img src="https://example.org/external.png">', '_astro/main.hash.js': 'javascript',
       '_astro/main.hash.css': 'styles', '_astro/pic.webp': 'image', '_astro/pic-large.webp': 'large image' };
-    for (const name of ['og-image.png', 'search.json', 'robots.txt', 'sitemap-index.xml', 'sitemap-0.xml']) files[name] = name;
+    for (const name of ['og-image.png', 'search.json', 'site-state.json', 'robots.txt', 'sitemap-index.xml', 'sitemap-0.xml']) files[name] = name;
     for (const [name, content] of Object.entries(files)) {
       fs.mkdirSync(path.dirname(path.join(directory, name)), { recursive: true });
       fs.writeFileSync(path.join(directory, name), content);
     }
     const manifest = createManifest(directory);
+    assert(manifest.includes('\t/site-state.json\n'));
     assert(manifest.includes(`${crypto.createHash('sha256').update('javascript').digest('hex')}\t/_astro/main.hash.js`));
     assert(manifest.includes('/_astro/pic-large.webp'));
     assert(!manifest.includes('external.png'));
@@ -288,6 +289,28 @@ test('health manifest hashes local referenced assets and skips external URLs', (
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test('only a positive deployment decision starts the build with the checked snapshot', () => {
+  const { plan, build, deploy } = workflow.jobs;
+  assert.equal(build.needs, 'plan');
+  assert.equal(build.if, "needs.plan.outputs.publish == 'true'");
+  assert.equal(deploy.needs, 'build');
+  const restore = plan.steps.find(step => step.uses?.startsWith('actions/cache/restore@'));
+  const save = plan.steps.find(step => step.uses?.startsWith('actions/cache/save@'));
+  assert.equal(restore.with.path, '.astro/github-repo-stats.json');
+  assert.equal(save.with.path, restore.with.path);
+  assert(restore.with.key.startsWith(restore.with['restore-keys']));
+  assert.equal(save.with.key, restore.with.key);
+  const decision = plan.steps.find(step => step.id === 'decision');
+  assert.match(decision.run, /node --experimental-strip-types deploy\/plan\.mjs/);
+  const inputs = decision.run.match(/git ls-tree -z HEAD -- ([^|]+) \| sha256sum/)[1].split(' ');
+  for (const input of ['src', 'public', 'deploy', 'astro.config.mjs', 'package.json', 'package-lock.json', 'scripts/chinese-fonts.mjs']) {
+    assert(inputs.includes(input), `missing deployment input: ${input}`);
+  }
+  const verify = build.steps.find(step => step.run === 'npm run verify');
+  assert.equal(verify.env.BLOG_GITHUB_STATS, '${{ needs.plan.outputs.stats }}');
+  assert.equal(verify.env.BLOG_CONTENT_HASH, '${{ needs.plan.outputs.content }}');
 });
 
 test('the build packages only the verified output and a deploy-only rerun verifies the same archive', async t => {
@@ -306,7 +329,7 @@ test('the build packages only the verified output and a deploy-only rerun verifi
   assert.equal(publish.env.EXPECTED_SHA256, '${{ needs.build.outputs.checksum }}');
 
   fs.copyFileSync(path.join(__dirname, '../deploy/health-manifest.cjs'), path.join(f.bundle, 'deploy/health-manifest.cjs'));
-  for (const file of ['search/index.html', 'tags/index.html', 'posts/test/index.html', 'search.json',
+  for (const file of ['search/index.html', 'tags/index.html', 'posts/test/index.html', 'search.json', 'site-state.json',
     'og-image.png', 'robots.txt', 'sitemap-index.xml', 'sitemap-0.xml']) write(path.join(f.bundle, 'dist', file), file);
   write(path.join(f.bundle, 'private.txt'), 'must not be included');
   const outputFile = path.join(f.directory, 'outputs');
