@@ -330,6 +330,7 @@ time {
 }
 
 .prose img {
+  margin-inline: auto;
   border-radius: 0.25rem;
   border: 1px solid var(--color-rule);
   background: var(--color-paper-2);
