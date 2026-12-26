@@ -27,7 +27,7 @@ const templatePost = posts[0] && { ...posts[0], data: { ...posts[0].data, tags: 
 <BaseLayout title="搜索" description="按标题、标签、摘要和正文搜索博客文章，支持组合关键词和精确短语。">
   <section>
     <header class="reveal mb-7">
-      <h1 class="font-display font-semibold text-ink tracking-tight text-4xl md:text-5xl leading-[1.05] mb-3">
+      <h1 class="page-heading mb-3">
         搜索
       </h1>
       <p id="search-hint" class="text-ink-3">用空格组合关键词，用引号匹配短语。</p>
@@ -41,23 +41,26 @@ const templatePost = posts[0] && { ...posts[0], data: { ...posts[0].data, tags: 
         </svg>
         <input type="text" inputmode="search" id="archive-search" maxlength="160" aria-label="搜索文章"
           aria-controls="archive-list" aria-describedby="search-hint" placeholder="搜索标题、标签、摘要和正文"
-          class="w-full bg-paper-2/60 border border-rule hover:border-rule-2 rounded-none px-11 py-3 text-base text-ink placeholder-ink-3
-                 focus:outline-none focus:border-vermilion focus:bg-paper-2 transition-colors"
+          class="w-full bg-paper-2 border border-rule hover:border-rule-2 rounded-xl px-11 py-3 text-base text-ink placeholder-ink-3
+                 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-colors"
           autocomplete="off" disabled aria-busy="true" />
         <button type="button" id="clear-search" aria-label="清空关键词" hidden
-          class="absolute right-0 top-0 h-full w-11 cursor-pointer text-ink-3 hover:text-vermilion">
+          class="absolute right-0 top-0 h-full w-11 cursor-pointer text-ink-3 hover:text-accent">
           <svg class="mx-auto w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 20 20" aria-hidden="true">
             <path d="M4 4l12 12M16 4L4 16" />
           </svg>
         </button>
       </div>
-      <label class="flex items-center gap-1 text-ink-2">
-        <span aria-hidden="true" class="font-mono text-vermilion">#</span>
-        <select id="search-tag" aria-label="按标签筛选" class="cursor-pointer py-2 text-sm" disabled>
+      <div class="relative flex items-center w-full sm:w-46">
+        <span aria-hidden="true" class="pointer-events-none absolute left-4 font-mono text-accent">#</span>
+        <select id="search-tag" aria-label="按标签筛选" disabled>
           <option value="">全部标签</option>
           {tags.map(tag => <option value={tag}>{tag}</option>)}
         </select>
-      </label>
+        <svg class="pointer-events-none absolute right-4 size-4 text-ink-3 motion-safe:transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6" />
+        </svg>
+      </div>
     </div>
 
     <noscript>
@@ -66,14 +69,14 @@ const templatePost = posts[0] && { ...posts[0], data: { ...posts[0].data, tags: 
     <p id="search-load-error" class="font-newsreader text-ink-3 mb-8" role="status" hidden>搜索暂时无法加载，请刷新重试，或前往 <a href="/">文章列表</a>、<a href="/tags/">标签归档</a> 继续浏览。</p>
     <p id="body-load-error" class="text-ink-3 mb-5" role="status" hidden>
       正文未能加载，目前仅搜索标题、标签和摘要。
-      <button type="button" id="retry-search" class="text-vermilion underline cursor-pointer">重试</button>
+      <button type="button" id="retry-search" class="text-accent underline cursor-pointer">重试</button>
     </p>
 
     <!-- Archive list -->
     <div id="search-results-header" class="flex items-center gap-4 mb-5" hidden>
       <h2 class="text-ink text-lg"><span role="status" id="result-count"></span></h2>
       <span class="h-px flex-1 bg-rule"></span>
-      <select id="search-sort" aria-label="搜索结果排序" class="text-ink-2 cursor-pointer py-2 text-sm">
+      <select id="search-sort" aria-label="搜索结果排序" class="px-2 py-2 rounded-lg">
         <option value="relevance">相关度优先</option>
         <option value="date">最新发布</option>
       </select>
@@ -86,9 +89,9 @@ const templatePost = posts[0] && { ...posts[0], data: { ...posts[0].data, tags: 
             <span class="h-px flex-1 bg-rule"></span>
             <span class="label-caps text-ink-4" data-year-count>{yearCounts.get(year)} 篇文章</span>
           </div>
-          <div class="grid grid-cols-1 lg:grid-cols-2 gap-x-12 xl:gap-x-20 gap-y-10 lg:gap-y-12">
+          <div class="post-grid post-list" data-post-list>
             {yearPosts.map((post) => (
-              <PostCard {post} number={initialPosts.indexOf(post) + 1} animationDelay={initialPosts.indexOf(post) * 90} searchable />
+              <PostCard {post} animationDelay={initialPosts.indexOf(post) * 40} searchable />
             ))}
           </div>
         </div>
@@ -96,36 +99,116 @@ const templatePost = posts[0] && { ...posts[0], data: { ...posts[0].data, tags: 
     </div>
     {templatePost && (
       <template id="search-card-template">
-        <PostCard post={templatePost} number={1} animationDelay={0} searchable />
+        <PostCard post={templatePost} animationDelay={0} searchable />
       </template>
     )}
     <p id="search-empty" class="text-ink-3" hidden>
-      试试减少关键词，或<button id="reset-search" type="button" class="text-vermilion cursor-pointer underline">清空筛选</button>。
+      试试减少关键词，或<button id="reset-search" type="button" class="text-accent cursor-pointer underline">清空筛选</button>。
     </p>
     <Pagination id="search-pagination" current={1} total={Math.ceil(posts.length / POSTS_PER_PAGE)} base="search/" client />
   </section>
 </BaseLayout>
 
 <style>
-  #archive-search, select {
-    /* Use the Chinese font's metrics to keep text centered beside the icon. */
-    font-family: var(--chinese-serif), "Newsreader Variable", Georgia, serif;
+  select {
+    cursor: pointer;
+    align-items: center;
+    color: var(--ink-2);
+    font: 500 .9rem/1.5 var(--font-sans);
   }
-  option {
-    background-color: var(--paper);
-    color: var(--ink);
+  #search-tag {
+    appearance: none;
+    width: 100%;
+    height: 3.125rem;
+    padding-inline: 2.5rem;
+    background: var(--paper-2);
+    border: 1px solid var(--rule);
+    border-radius: .75rem;
+    transition: border-color .18s, box-shadow .18s;
+  }
+  #search-tag:hover { border-color: var(--rule-2); }
+  select:is(:focus-visible, :open) {
+    outline: 2px solid transparent;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+  #search-tag:is(:open, :focus-visible) {
+    border-color: color-mix(in srgb, var(--accent) 75%, var(--rule));
+  }
+  #search-tag:open + svg {
+    color: var(--accent);
+    transform: rotate(180deg);
+  }
+  option { background: var(--paper-2); color: var(--ink-2); }
+
+  /* Keep the system picker on browsers without customizable selects. */
+  @supports (appearance: base-select) and selector(::picker(select)) {
+    #search-tag, #search-sort, select::picker(select) { appearance: base-select; }
+    #search-tag::picker-icon { display: none; }
+    #search-sort::picker-icon {
+      content: "";
+      width: .45rem;
+      height: .45rem;
+      margin: 0 .15rem .2rem .45rem;
+      border: solid currentColor;
+      border-width: 0 1.5px 1.5px 0;
+      transform: rotate(45deg);
+    }
+    #search-sort:open::picker-icon {
+      transform: translateY(.2rem) rotate(225deg);
+    }
+    #search-sort::picker(select) {
+      min-width: 10rem;
+      inset-inline: auto anchor(right);
+    }
+    select::picker(select) {
+      margin-block: .5rem;
+      padding: .375rem;
+      max-height: min(calc(19.75rem + 2px), 45dvh);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      scrollbar-width: thin;
+      scrollbar-color: var(--rule-2) transparent;
+      border: 1px solid var(--rule-2);
+      border-radius: .875rem;
+      background: var(--paper-2);
+      box-shadow: 0 .75rem 2rem rgb(0 0 0 / 18%);
+    }
+    option {
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 2.375rem;
+      padding-inline: .75rem;
+      border-radius: .5rem;
+      font-weight: 400;
+    }
+    option::checkmark { order: 1; }
+    option:is(:hover, :focus-visible) {
+      background: var(--paper-3);
+      color: var(--ink);
+    }
+    option:checked {
+      font-weight: 500;
+      color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 11%, transparent);
+    }
+    option:focus-visible {
+      outline: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+      outline-offset: -2px;
+    }
   }
   #archive-list :global(mark) {
     color: var(--ink);
-    background-color: color-mix(in srgb, var(--vermilion) 23%, transparent);
-    box-shadow: inset 0 -1px var(--vermilion);
+    background-color: color-mix(in srgb, var(--accent) 23%, transparent);
+    box-shadow: inset 0 -1px var(--accent);
   }
   #archive-list :global([data-post-description]) {
     overflow-wrap: anywhere;
   }
   #archive-list :global([data-excerpt]::before) {
     content: '正文';
-    color: var(--vermilion);
+    color: var(--accent);
     margin-right: 0.6em;
     font-size: 0.82em;
   }

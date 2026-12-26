@@ -1,21 +1,37 @@
 ---
 import { getSortedPosts } from '../lib/posts';
 import BaseLayout from '../layouts/BaseLayout.astro';
-import Pagination from '../components/Pagination.astro';
-import PostCard from '../components/PostCard.astro';
+import PostCollection from '../components/PostCollection.astro';
 import { POSTS_PER_PAGE } from '../lib/pagination';
 
 const posts = await getSortedPosts();
-
-const perPage = POSTS_PER_PAGE;
-const totalPages = Math.ceil(posts.length / perPage);
-const pagePosts = posts.slice(0, perPage);
-
+const totalPages = Math.ceil(posts.length / POSTS_PER_PAGE);
+const pagePosts = posts.slice(0, POSTS_PER_PAGE);
 ---
 
 <BaseLayout title="首页" description="欢迎来到 Katrina 的个人博客">
+  <header slot="banner" class="lake-hero">
+    <div class="site-width relative">
+      <h1 lang="en">Hi, I’m <span>Katrina<svg viewBox="0 0 240 16" fill="currentColor" aria-hidden="true">
+        <path d="M2 13C38 1 153-4 225 7c6 .9 10 2 12 4C175 4 76 3 6 15c-4 1-6 0-4-2Z" />
+      </svg></span><svg class="sparkles" viewBox="0 0 56 60" fill="currentColor" aria-hidden="true">
+        <path d="M28 0c1.3 13 3 16.2 13.5 19C31 20.7 29 25.2 28 38c-2-13-3.5-16.8-14-19C24.5 16 26 13 28 0Zm17 31c1 8 2 10.5 9 12-7 1.5-8 4-9 12-1-8-2.5-10.5-9.5-12 7-1.5 8.5-4 9.5-12ZM10 32c.8 5.5 1.8 7 6 8-4.2 1.2-5.2 2.5-6 8-.7-5.5-1.7-6.8-6-8 4.3-1 5.3-2.5 6-8Z" />
+      </svg></h1>
+      <p>记录后端开发、系统设计与算法题解。</p>
+      <a href="https://github.com/Katrina55553/My-Blog" target="_blank" rel="noopener noreferrer" class="hero-link">
+        <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m12 2 3.1 6.35 7 1.02-5.06 4.94 1.2 6.99L12 18l-6.24 3.3 1.2-6.99L1.9 9.37l7-1.02Z" />
+        </svg>
+        <span><span class="hero-extra">在 </span>GitHub <span class="hero-extra">上点个 </span>Star</span>
+        <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M5 19 19 5M5 5h14v14" />
+        </svg>
+      </a>
+    </div>
+  </header>
+
   <section>
-    <script type="application/ld+json" set:html={JSON.stringify({
+    <script is:inline type="application/ld+json" set:html={JSON.stringify({
       '@context': 'https://schema.org',
       '@type': 'WebSite',
       name: "Katrina's blog",
@@ -23,38 +39,117 @@ const pagePosts = posts.slice(0, perPage);
       url: Astro.url,
     })} />
 
-    <!-- Editorial masthead -->
-    <header class="reveal mb-14 md:mb-20">
-      <h1 class="font-display font-semibold text-ink tracking-tight text-5xl md:text-7xl leading-[0.95]" lang="en">
-        Hi, I’m <span class="italic text-vermilion">Katrina</span>.
-      </h1>
-      <div class="mt-6 flex items-start gap-4">
-        <span class="hidden md:block mt-3 h-px w-16 bg-rule-2 shrink-0"></span>
-        <p class="font-newsreader text-lg md:text-xl text-ink-2 leading-relaxed max-w-xl">
-          <a
-            href="https://github.com/Katrina55553/My-Blog"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="block mt-2 text-ink-3 text-base italic no-underline underline-offset-4 hover:text-vermilion hover:underline focus-visible:underline transition-colors"
-          >右上角 GitHub 求 star ~</a>
-        </p>
-      </div>
-    </header>
-
-    <!-- Section heading -->
-    <div class="flex items-baseline justify-between border-b border-rule pb-3 mb-8">
-      <h2 class="label-caps text-ink-2 flex items-center gap-3" lang="en">
-        <span class="text-vermilion">§</span> <span>Latest Dispatches</span>
-      </h2>
-      <span class="label-caps text-ink-4">{posts.length} 篇文章</span>
-    </div>
-
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-x-12 xl:gap-x-20 gap-y-10 lg:gap-y-12">
-      {pagePosts.map((post, i) => (
-        <PostCard {post} number={i + 1} animationDelay={i * 90} />
-      ))}
-    </div>
-
-    <Pagination current={1} total={totalPages} />
+    <PostCollection posts={pagePosts} count={posts.length} current={1} total={totalPages} />
   </section>
 </BaseLayout>
+
+<style>
+  .lake-hero {
+    --sky: #d1e3f9;
+    --haze: #fff6e9;
+    --scene: url("../assets/images/lakeside-morning.webp");
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    align-items: center;
+    min-height: clamp(21rem, 27vw, 31rem);
+    background: var(--sky);
+    color: var(--ink);
+  }
+  :global([data-theme="dark"]) .lake-hero {
+    --sky: #050f23;
+    --haze: #050f23;
+    --scene: url("../assets/images/lakeside-night.webp");
+  }
+  .lake-hero::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background:
+      linear-gradient(to top, var(--paper), transparent 15%),
+      linear-gradient(95deg, color-mix(in srgb, var(--haze) 50%, transparent), transparent 60%),
+      var(--scene) center 48% / cover no-repeat;
+  }
+  .site-width { padding-block: 2rem 3rem; }
+  h1 {
+    font: 500 clamp(3.4rem, 5.45vw, 5.1rem)/1.18 var(--font-display);
+    letter-spacing: -.04em;
+    word-spacing: .065em;
+  }
+  h1 span {
+    position: relative;
+    font: 600 1.2em/1 "Dancing Script", cursive;
+    letter-spacing: -.035em;
+    color: var(--accent);
+    margin-left: .015em;
+  }
+  h1 span svg { position: absolute; top: 96%; left: 3%; width: 101%; }
+  .sparkles {
+    display: inline-block;
+    vertical-align: top;
+    margin: -.08em 0 0 .16em;
+    width: .54em;
+    color: var(--accent);
+  }
+  p {
+    margin-block: 1.8rem 1.55rem;
+    font-size: clamp(1rem, 1.3vw, 1.2rem);
+    letter-spacing: .06em;
+    line-height: 1.8;
+  }
+  .hero-link {
+    display: inline-flex;
+    align-items: center;
+    gap: .6rem;
+    background: color-mix(in srgb, var(--paper) 42%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent) 46%, transparent);
+    border-radius: 2rem;
+    padding: .65rem 1.1rem;
+    font-size: .875rem;
+    font-weight: 500;
+    color: var(--accent);
+    transition: background .2s, color .2s;
+  }
+  .hero-link:hover {
+    background: var(--accent);
+    color: var(--paper);
+  }
+  @media (min-width: 115rem) {
+    .lake-hero { min-height: 25vw; }
+  }
+  @media (max-width: 64rem) {
+    .lake-hero::before { background-position: center, center, 74% center; }
+  }
+  @media (max-width: 48rem) {
+    .lake-hero { min-height: 20rem; }
+    .lake-hero::before {
+      background-image: linear-gradient(to top, var(--paper), transparent 13%),
+        linear-gradient(90deg, var(--haze), color-mix(in srgb, var(--haze) 72%, transparent) 32%, transparent 70%),
+        var(--scene);
+      background-position: center, center, 82% center;
+    }
+    h1 { font-size: 7.1vw; }
+    p { font-size: .94rem; margin-block: 1.5rem 1.25rem; }
+  }
+  @media (max-width: 38rem) {
+    .lake-hero { min-height: 23rem; align-items: start; }
+    .site-width { padding-block: 2rem; }
+    .lake-hero::before {
+      background-image: linear-gradient(to top, var(--paper), transparent 12%),
+        linear-gradient(155deg, var(--sky) 16%, transparent 63%),
+        linear-gradient(var(--sky) 25%, transparent 42%),
+        var(--scene);
+      background-size: auto, auto, auto, auto 75%;
+      background-position: center, center, center, 83% bottom;
+    }
+    h1 { font-size: clamp(2.25rem, 10.2vw, 3rem); }
+    p { margin-block: 1.2rem; font-size: .875rem; }
+    .hero-link { padding: .55rem .8rem; gap: .4rem; font-size: .8125rem; background: var(--paper); }
+    .hero-extra { display: none; }
+  }
+  @media (width < 22.5rem) {
+    .hero-link { padding-inline: .5rem; gap: .25rem; }
+    .hero-link svg:last-child { display: none; }
+  }
+</style>

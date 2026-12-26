@@ -19,7 +19,7 @@ const storageKey = articleSlug ? 'toc-collapsed-' + articleSlug : 'toc-collapsed
   <>
     <button
       id="toc-toggle-btn"
-      class="hidden xl:flex shrink-0 sticky top-20 w-7 h-10 items-center justify-center bg-paper-2/60 hover:bg-paper-3 border border-rule rounded-sm text-ink-4 hover:text-vermilion transition-colors cursor-pointer"
+      class="hidden xl:flex shrink-0 sticky top-24 ml-4 size-8 items-center justify-center bg-paper-2 hover:bg-paper-3 border border-rule rounded-lg text-ink-3 hover:text-accent transition-colors cursor-pointer"
       type="button"
       aria-label="收起目录"
       aria-controls="toc-sidebar"
@@ -32,23 +32,20 @@ const storageKey = articleSlug ? 'toc-collapsed-' + articleSlug : 'toc-collapsed
 
     <aside
       id="toc-sidebar"
-      class="hidden xl:block w-64 shrink-0"
+      class="hidden xl:block w-64 shrink-0 font-sans"
       data-storage-key={storageKey}
     >
-      <div class="toc-scroll sticky top-20 max-h-[calc(100vh-5rem)] overflow-y-auto">
-        <h3 class="label-caps text-ink-2 mb-4 flex items-center gap-2">
-          <span class="text-vermilion">§</span> <span lang="en">Contents</span>
-        </h3>
-        <nav aria-label="文章目录" class="relative">
-          <div class="absolute left-0 top-0 bottom-0 w-px bg-rule" aria-hidden="true"></div>
-          <ul class="space-y-1">
+      <div class="sticky top-24 flex flex-col max-h-[calc(100dvh-7.5rem)]">
+        <h2 class="mb-3 text-sm font-semibold leading-8 text-ink">文章目录</h2>
+        <nav aria-label="文章目录" class="toc-scroll overflow-y-auto">
+          <ul>
             {headings.map((h) => (
               <li>
                 <a
                   href={'#' + h.slug}
                   data-toc-id={h.slug}
-                  class="toc-link block font-newsreader text-base leading-relaxed py-1.5 border-l-2 -ml-px border-transparent text-ink-3 hover:text-ink hover:border-rule-2 transition-colors no-underline"
-                  style={'padding-left: ' + ((h.depth - 2) * 0.75 + 0.75) + 'rem'}
+                  data-depth={h.depth}
+                  class="toc-link py-1.5"
                 >
                   {h.text}
                 </a>
@@ -60,9 +57,12 @@ const storageKey = articleSlug ? 'toc-collapsed-' + articleSlug : 'toc-collapsed
     </aside>
 
     <!-- Native details keeps the mobile directory usable without JavaScript. -->
-    <details id="toc-mobile" class="toc-mobile xl:hidden">
+    <details id="toc-mobile" class="toc-mobile xl:hidden font-sans text-sm">
       <summary aria-controls="toc-mobile-links">
-        <span><span class="text-vermilion" aria-hidden="true">§</span> 文章目录</span>
+        <svg class="size-4 text-accent" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 6h.5M4 12h.5M4 18h.5M9 6h11M9 12h11M9 18h11" />
+        </svg>
+        文章目录
         <svg class="toc-mobile-chevron w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" d="m6 9 6 6 6-6" />
         </svg>
@@ -74,8 +74,8 @@ const storageKey = articleSlug ? 'toc-collapsed-' + articleSlug : 'toc-collapsed
               <a
                 href={'#' + h.slug}
                 data-toc-id={h.slug}
-                class="toc-link block font-newsreader text-base leading-relaxed py-2 border-l-2 border-transparent text-ink-3 hover:text-ink hover:border-rule-2 no-underline"
-                style={'padding-left: ' + ((h.depth - 2) * 0.75 + 0.75) + 'rem'}
+                data-depth={h.depth}
+                class="toc-link py-2.5"
               >
                 {h.text}
               </a>
@@ -227,12 +227,7 @@ const storageKey = articleSlug ? 'toc-collapsed-' + articleSlug : 'toc-collapsed
 
 <style is:global>
   article :is(h2, h3)[id] {
-    scroll-margin-top: var(--toc-heading-offset, 5rem);
-  }
-  .toc-active {
-    color: var(--vermilion) !important;
-    border-color: var(--vermilion) !important;
-    font-weight: 500;
+    scroll-margin-top: var(--toc-heading-offset, 5.5rem);
   }
   .toc-scroll {
     scrollbar-width: thin;
@@ -249,12 +244,12 @@ const storageKey = articleSlug ? 'toc-collapsed-' + articleSlug : 'toc-collapsed
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 1rem;
+    gap: 0.5rem;
     min-height: 2.75rem;
     padding: 0.625rem 0.875rem;
     border: 1px solid var(--rule-2);
-    border-radius: 0.25rem;
-    background: var(--paper);
+    border-radius: 999px;
+    background: var(--paper-2);
     color: var(--ink-2);
     box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 0.1);
     cursor: pointer;
@@ -276,17 +271,41 @@ const storageKey = articleSlug ? 'toc-collapsed-' + articleSlug : 'toc-collapsed
     overflow-y: auto;
     padding: 0.75rem;
     border: 1px solid var(--rule-2);
-    border-radius: 0.25rem;
-    background: var(--paper);
+    border-radius: 0.75rem;
+    background: var(--paper-2);
     box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 0.15);
   }
   .toc-link {
+    display: block;
+    padding-inline: 0.875rem 0.5rem;
+    border-left: 2px solid var(--rule);
+    color: var(--ink-2);
+    font-size: 0.875rem;
+    line-height: 1.55;
+    text-decoration: none;
     overflow-wrap: anywhere;
+  }
+  .toc-link[data-depth="3"] {
+    padding-left: 1.875rem;
+    color: var(--ink-3);
+  }
+  .toc-link:hover {
+    color: var(--ink);
+    border-color: var(--rule-2);
+  }
+  .toc-link.toc-active {
+    color: var(--accent);
+    border-color: currentColor;
+    background: color-mix(in srgb, currentColor 7%, transparent);
+    font-weight: 500;
   }
   .toc-mobile summary:focus-visible,
   .toc-link:focus-visible,
   #toc-toggle-btn:focus-visible {
-    outline: 2px solid var(--vermilion);
+    outline: 2px solid var(--accent);
     outline-offset: 3px;
+  }
+  .toc-link:focus-visible {
+    outline-offset: -2px;
   }
 </style>

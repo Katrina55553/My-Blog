@@ -1,0 +1,72 @@
+---
+interface Props { title: string }
+
+const { title } = Astro.props;
+const topics = [
+  [/重试|超时/, 'clock'],
+  [/幂等|分层/, 'layers'],
+  [/加密|认证|JWT/, 'lock'],
+  [/熔断|运维|监控/, 'pulse'],
+  [/限流|性能/, 'gauge'],
+  [/Redis|数据|SQL|MyBatis/i, 'database'],
+  [/题解|算法/, 'code'],
+] as const;
+const motif = topics.find(([pattern]) => pattern.test(title))?.[1] ?? 'terminal';
+---
+
+<svg class="post-art" viewBox="0 0 104 68" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <g fill="currentColor" stroke="none">
+    <path d="M17 12q1 6 6 7-5 1-6 7-1-6-6-7 5-1 6-7ZM89 38q.8 4.5 5 5.5-4.2 1-5 5.5-1-4.5-5-5.5 4-1 5-5.5Z"/>
+    <circle cx="82" cy="12" r="1.6"/><circle cx="7" cy="36" r="1"/><circle cx="25" cy="54" r="1.4"/><circle cx="94" cy="27" r="1"/>
+  </g>
+  <path d="M12 46h7M81 23h5M28 9h3" opacity=".5"/>
+  {motif === 'gauge' && (
+    <g>
+      <path d="M31 50a24 24 0 1 1 42 0Z" fill="currentColor" fill-opacity=".08" />
+      <path d="M36 44a17 17 0 0 1 32-10m1 5-.6 4" opacity=".4" stroke-width="3.5"/>
+      <path d="m36 39-3-.1m6-10-2-2m15-7v3m16 16h3M50 38l15-11-11 15" />
+      <circle cx="52" cy="40" r="3" fill="currentColor"/>
+      <path d="M40 56h24" opacity=".5"/>
+    </g>
+  )}
+  {motif === 'clock' && (
+    <g>
+      <circle cx="52" cy="34" r="17" fill="currentColor" fill-opacity=".09" />
+      <path d="M52 23v12l7 4.5M73 23a24 24 0 0 0-43 1m1 22a24 24 0 0 0 43-2M73 15v8h-8M31 54v-8h8"/>
+      <path d="M28 31v6m48-6v6" opacity=".6" />
+    </g>
+  )}
+  {motif === 'layers' && (
+    <g>
+      <path d="m52 11 25 12-25 12-25-12z" fill="currentColor" fill-opacity=".13" />
+      <path d="m35 30-8 4 25 12 25-12-8-4M35 41l-8 4 25 12 25-12-8-4"/>
+      <path d="m52 17 12 6-12 6-12-6z" opacity=".55"/>
+    </g>
+  )}
+  {motif === 'lock' && (
+    <g>
+      <path d="M41 29v-7a11 11 0 0 1 22 0v7M46 29v-7a6 6 0 0 1 12 0v7"/>
+      <rect x="34" y="29" width="36" height="27" rx="5" fill="currentColor" fill-opacity=".1"/>
+      <circle cx="52" cy="40" r="3"/><path d="M52 43v5M40 49v-5" />
+    </g>
+  )}
+  {motif === 'pulse' && (
+    <g>
+      <circle cx="52" cy="34" r="22" stroke-dasharray="53 16.1" stroke-dashoffset="-8" fill="currentColor" fill-opacity=".07"/>
+      <path d="M23 35h14l5-9 8 20 7-26 6 15h17" />
+    </g>
+  )}
+  {motif === 'database' && (
+    <g>
+      <ellipse cx="52" cy="19" rx="20" ry="8" fill="currentColor" fill-opacity=".1"/>
+      <path d="M32 19v29a20 8 0 0 0 40 0V19M32 33a20 8 0 0 0 40 0M39 31l3 1m-3 13 3 1" />
+    </g>
+  )}
+  {motif === 'code' && <path d="m41 21-14 13 14 13m22-26 14 13-14 13m-5-34L46 55" stroke-width="2.6" />}
+  {motif === 'terminal' && (
+    <g>
+      <rect x="28" y="14" width="48" height="40" rx="6" fill="currentColor" fill-opacity=".08"/>
+      <path d="M28 25h48M35 20h1m5 0h1m5 0h1M38 32l7 7-7 7m14 0h10" />
+    </g>
+  )}
+</svg>

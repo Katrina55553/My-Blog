@@ -2,8 +2,7 @@
 import type { InferGetStaticPropsType } from 'astro';
 import { getSortedPosts } from '../../../lib/posts';
 import BaseLayout from '../../../layouts/BaseLayout.astro';
-import Pagination from '../../../components/Pagination.astro';
-import PostCard from '../../../components/PostCard.astro';
+import PostCollection from '../../../components/PostCollection.astro';
 import { POSTS_PER_PAGE } from '../../../lib/pagination';
 
 export async function getStaticPaths() {
@@ -24,7 +23,7 @@ export async function getStaticPaths() {
       return {
         params: { tag, page: current === 1 ? undefined : `page/${current}` },
         props: {
-          current, total, start, count: tagged.length,
+          current, total, count: tagged.length,
           posts: tagged.slice(start, start + POSTS_PER_PAGE),
         },
       };
@@ -34,28 +33,10 @@ export async function getStaticPaths() {
 
 type Props = InferGetStaticPropsType<typeof getStaticPaths>;
 const { tag } = Astro.params;
-const { current, total, start, count, posts } = Astro.props;
+const { current, total, count, posts } = Astro.props;
 const pageLabel = current === 1 ? '' : ` · 第 ${current} 页`;
 ---
 
 <BaseLayout title={`标签: #${tag}${pageLabel}`} description={`标签为 ${tag} 的文章${pageLabel}`}>
-  <section>
-    <header class="reveal mb-12">
-      <p class="label-caps text-vermilion mb-4">§ 归档于</p>
-      <h1 class="font-display font-semibold text-ink tracking-tight text-4xl md:text-5xl leading-[1.05] mb-3">
-        <span class="text-vermilion">#</span><span class="italic">{tag}</span>
-      </h1>
-      <p class="font-newsreader text-lg text-ink-3 italic">
-        {total > 1 ? `第 ${start + 1}–${start + posts.length} 篇，共 ${count} 篇` : `本主题共 ${count} 篇。`}
-      </p>
-    </header>
-
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-x-12 xl:gap-x-20 gap-y-10 lg:gap-y-12">
-      {posts.map((post, i) => (
-        <PostCard {post} number={start + i + 1} animationDelay={Math.min(i * 90, 450)} activeTag={tag} />
-      ))}
-    </div>
-
-    <Pagination {current} {total} base={`tags/${encodeURIComponent(tag)}/`} />
-  </section>
+  <PostCollection {posts} {count} {current} {total} {tag} />
 </BaseLayout>

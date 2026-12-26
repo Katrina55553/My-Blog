@@ -1,8 +1,7 @@
 ---
 import { getSortedPosts } from '../../lib/posts';
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import Pagination from '../../components/Pagination.astro';
-import PostCard from '../../components/PostCard.astro';
+import PostCollection from '../../components/PostCollection.astro';
 import { POSTS_PER_PAGE } from '../../lib/pagination';
 
 export async function getStaticPaths() {
@@ -22,27 +21,9 @@ export async function getStaticPaths() {
 
 const { pagePosts, count, totalPages } = Astro.props;
 const currentPage = Number(Astro.params.page);
-const start = (currentPage - 1) * POSTS_PER_PAGE;
 
 ---
 
 <BaseLayout title={`第 ${currentPage} 页`} description={`Katrina 的博客，第 ${currentPage} 页`}>
-  <section>
-    <header class="reveal mb-12">
-      <h1 class="font-display font-semibold text-ink tracking-tight text-4xl md:text-5xl leading-[1.05]">
-        第 <span class="italic text-vermilion">{currentPage}</span> 页
-      </h1>
-      <p class="font-newsreader text-lg text-ink-3 mt-3">
-        第 {start + 1}–{start + pagePosts.length} 篇，共 {count} 篇
-      </p>
-    </header>
-
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-x-12 xl:gap-x-20 gap-y-10 lg:gap-y-12">
-      {pagePosts.map((post, i) => (
-        <PostCard {post} number={start + i + 1} animationDelay={i * 90} />
-      ))}
-    </div>
-
-    <Pagination current={currentPage} total={totalPages} />
-  </section>
+  <PostCollection posts={pagePosts} {count} current={currentPage} total={totalPages} />
 </BaseLayout>

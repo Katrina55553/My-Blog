@@ -15,7 +15,13 @@ const fullTitle = `${title} | Katrina's blog`;
 const githubStats = await getGitHubRepoStats();
 const starLabel = githubStats && `${githubStats.stars} ${githubStats.stars === 1 ? 'star' : 'stars'}`;
 const forkLabel = githubStats && `${githubStats.forks} ${githubStats.forks === 1 ? 'fork' : 'forks'}`;
-const containerClass = 'mx-auto max-w-[90rem] px-5 md:px-8 lg:px-12';
+const navigation = [
+  { href: '/', label: '首页', icon: 'M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z' },
+  { href: '/tags/', label: '标签', icon: 'M3 4a1 1 0 0 1 1-1h8l9 9a1.5 1.5 0 0 1 0 2l-7 7a1.5 1.5 0 0 1-2 0l-9-9z M8 8h.1' },
+  { href: '/search/', label: '搜索', icon: 'M18.5 10.75a7.75 7.75 0 1 1-15.5 0 7.75 7.75 0 0 1 15.5 0Zm-2.25 5.5L21 21' },
+];
+const path = Astro.url.pathname;
+const isCurrent = (href: string) => href === '/' ? path === '/' || path.startsWith('/page/') : path.startsWith(href);
 ---
 
 <!doctype html>
@@ -48,202 +54,121 @@ const containerClass = 'mx-auto max-w-[90rem] px-5 md:px-8 lg:px-12';
       } catch (e) { /* Keep the dark default when storage is blocked. */ }
     </script>
   </head>
-  <body class="text-ink-2 font-serif min-h-screen flex flex-col">
-    <header class="sticky top-0 z-20 bg-paper/85 backdrop-blur-md border-b border-rule">
-      <nav class={`h-16 flex items-center justify-between ${containerClass}`}>
-        <a href="/" class="brand-wordmark no-underline" aria-label="Katrina’s Blog">
+  <body class="text-ink-2 font-sans min-h-screen flex flex-col">
+    <header class="site-header sticky top-0 z-20 border-b border-rule bg-paper/95 backdrop-blur-md">
+      <nav class="site-width flex items-center h-[4.5rem]" aria-label="主导航">
+        <a href="/" class="inline-flex items-center gap-2.5 text-ink font-display font-semibold text-xl sm:text-2xl max-[360px]:text-lg tracking-tight">
+          <img src="/favicon.svg" alt="" width="40" height="40" class="size-8 sm:size-10" />
           Katrina’s Blog
         </a>
 
-        <!-- Desktop nav -->
-        <div class="hidden md:flex items-center gap-1 shrink-0">
-          {[
-            { href: '/', label: '首页',
-              icon: '<path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-4 0a1 1 0 01-1-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 01-1 1" />' },
-            { href: '/search/', label: '搜索',
-              icon: '<path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />' },
-            { href: '/tags/', label: '标签',
-              icon: '<path stroke-linecap="round" stroke-linejoin="round" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />' },
-          ].map((item) => (
-            <a
-              href={item.href}
-              title={item.label}
-              aria-label={item.label}
-              class="group relative flex items-center gap-2 px-3 py-1.5 no-underline transition-colors"
-            >
-              <svg class="w-4 h-4 text-ink-3 group-hover:text-vermilion transition-colors" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24" set:html={item.icon} />
-              <span class="label-caps text-ink-3 group-hover:text-ink transition-colors">{item.label}</span>
+        <input type="checkbox" id="menu-toggle" class="peer sr-only md:hidden" aria-label="显示导航菜单" aria-controls="site-links" />
+        <div id="site-links" class="hidden peer-checked:flex md:flex ml-auto">
+          {navigation.map(({ href, label, icon }) => (
+            <a {href} aria-current={isCurrent(href) ? 'page' : undefined}>
+              <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true">
+                <path d={icon} />
+              </svg>
+              {label}
             </a>
           ))}
-          <span class="mx-1 h-4 w-px bg-rule"></span>
-          <button
-            id="theme-toggle"
-            type="button"
-            aria-label="切换暗黑模式"
-            title="切换暗黑模式"
-            class="group relative p-1.5 no-underline transition-colors cursor-pointer"
-          >
-            <!-- sun (light mode) -->
-            <svg class="theme-sun w-4 h-4 text-ink-3 group-hover:text-vermilion transition-all duration-300 ease-out" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
-              <circle cx="12" cy="12" r="4" />
-              <path stroke-linecap="round" d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
-            </svg>
-            <!-- moon (dark mode) -->
-            <svg class="theme-moon w-4 h-4 text-ink-3 group-hover:text-vermilion transition-all duration-300 ease-out" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />
-            </svg>
+        </div>
+
+        <div class="flex items-center gap-3 md:gap-5 ml-auto md:ml-7 md:pl-6 md:border-l border-rule-2 h-5 text-ink-2">
+          <button id="theme-toggle" type="button" class="grid place-items-center cursor-pointer size-9 hover:text-accent transition-colors">
+            <span class="theme-sun">
+              <span class="sr-only">切换到浅色模式</span>
+              <svg width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="4.25" />
+                <path stroke-linecap="round" d="M12 1.5v2.2M12 20.3v2.2M4.57 4.57l1.56 1.56M17.87 17.87l1.56 1.56M1.5 12h2.2M20.3 12h2.2M4.57 19.43l1.56-1.56M17.87 6.13l1.56-1.56" />
+              </svg>
+            </span>
+            <span class="theme-moon">
+              <span class="sr-only">切换到深色模式</span>
+              <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />
+              </svg>
+            </span>
           </button>
-          <a href="https://github.com/Katrina55553/My-Blog" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"
-             class="group flex items-center gap-2.5 rounded-lg px-1.5 py-1 no-underline transition-colors hover:bg-paper-2">
+          <a href="https://github.com/Katrina55553/My-Blog" target="_blank" rel="noopener noreferrer" aria-label="GitHub · My-Blog" title="GitHub · My-Blog"
+             class="inline-flex items-center gap-2 py-2 hover:text-accent transition-colors">
             <span class="grid h-6 w-6 shrink-0 place-items-center">
-              <svg class="github-badge-mark h-6 w-6" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <svg class="size-[22px]" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M12 0C5.37 0 0 5.37 0 12c0 5.3 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61-.546-1.385-1.335-1.755-1.335-1.755-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 21.795 24 17.295 24 12c0-6.63-5.37-12-12-12z"/>
               </svg>
             </span>
-            <span class="flex flex-col gap-1">
-              <span class="github-badge-name text-xs leading-4">My-Blog</span>
-              {githubStats && <span class="github-badge-stats flex items-center gap-2.5 font-mono text-[11px] leading-none" aria-label={`${starLabel}, ${forkLabel}`}>
-                <span class="flex items-center gap-1" title={starLabel}>
-                  <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="m12 3 2.78 5.63 6.22.9-4.5 4.38 1.06 6.19L12 17.18l-5.56 2.92 1.06-6.19L3 9.53l6.22-.9L12 3Z" />
-                  </svg>
-                  <span>{githubStats.stars}</span>
-                </span>
-                <span class="flex items-center gap-1" title={forkLabel}>
-                  <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24" aria-hidden="true">
-                    <circle cx="6" cy="5" r="2" />
-                    <circle cx="18" cy="5" r="2" />
-                    <circle cx="6" cy="19" r="2" />
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 7v10M18 7a6 6 0 0 1-6 6H9a3 3 0 0 0-3 3" />
-                  </svg>
-                  <span>{githubStats.forks}</span>
-                </span>
-              </span>}
-            </span>
+            {githubStats && <span class="github-badge-stats hidden md:flex items-center gap-3 font-mono text-xs leading-none" aria-label={`${starLabel}, ${forkLabel}`}>
+              <span class="flex items-center gap-1" title={starLabel}>
+                <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="m12 3 2.78 5.63 6.22.9-4.5 4.38 1.06 6.19L12 17.18l-5.56 2.92 1.06-6.19L3 9.53l6.22-.9L12 3Z" />
+                </svg>
+                <span>{githubStats.stars}</span>
+              </span>
+              <span class="flex items-center gap-1" title={forkLabel}>
+                <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="6" cy="5" r="2" />
+                  <circle cx="18" cy="5" r="2" />
+                  <circle cx="6" cy="19" r="2" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M6 7v10M18 7a6 6 0 0 1-6 6H9a3 3 0 0 0-3 3" />
+                </svg>
+                <span>{githubStats.forks}</span>
+              </span>
+            </span>}
           </a>
         </div>
-
-        <!-- Mobile hamburger -->
-        <div class="md:hidden flex items-center gap-1 ml-auto">
-          <button
-            id="theme-toggle-mobile"
-            type="button"
-            aria-label="切换暗黑模式"
-            title="切换暗黑模式"
-            class="group relative p-2 no-underline transition-colors cursor-pointer"
-          >
-            <svg class="theme-sun w-5 h-5 text-ink-3 group-hover:text-vermilion transition-all duration-300 ease-out" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
-              <circle cx="12" cy="12" r="4" />
-              <path stroke-linecap="round" d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
-            </svg>
-            <svg class="theme-moon w-5 h-5 text-ink-3 group-hover:text-vermilion transition-all duration-300 ease-out" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />
-            </svg>
-          </button>
-          <input type="checkbox" id="menu-toggle" class="peer sr-only" />
-          <label for="menu-toggle" class="cursor-pointer p-2 block peer-checked:hidden" aria-label="打开菜单">
-            <svg class="w-5 h-5 text-ink" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" d="M4 6h16M4 12h16M4 18h16" />
-            </svg>
-          </label>
-          <label for="menu-toggle" class="cursor-pointer p-2 hidden peer-checked:block" aria-label="关闭菜单">
-            <svg class="w-5 h-5 text-ink" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </label>
-          <div class="hidden peer-checked:block absolute top-16 right-0 left-0 bg-paper border-b border-rule shadow-[0_8px_30px_rgba(28,24,20,0.12)]">
-            {[
-              { href: '/', label: '首页' },
-              { href: '/search/', label: '搜索' },
-              { href: '/tags/', label: '标签' },
-            ].map((item) => (
-              <a href={item.href} class="block px-5 py-3 label-caps text-ink-3 hover:bg-paper-2 hover:text-vermilion no-underline transition-colors border-b border-rule/60">
-                {item.label}
-              </a>
-            ))}
-            <a href="https://github.com/Katrina55553/My-Blog" target="_blank" rel="noopener noreferrer" class="block px-5 py-3 label-caps text-ink-3 hover:bg-paper-2 hover:text-vermilion no-underline transition-colors">
-              GitHub ↗
-            </a>
-          </div>
-        </div>
+        <label for="menu-toggle" class="md:hidden p-2 -mr-2 ml-3 cursor-pointer peer-focus-visible:outline-2 peer-focus-visible:outline-accent">
+          <svg width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 5h18M3 12h18M3 19h18" />
+            <path d="m5 5 14 14M5 19 19 5" />
+          </svg>
+        </label>
       </nav>
     </header>
 
-    <main class={`flex-1 py-10 md:py-14 w-full ${containerClass}`}>
-      <slot />
+    <main class="flex-1">
+      <slot name="banner" />
+      <div class="site-width pb-14 md:pb-20">
+        <slot />
+      </div>
     </main>
 
-    <footer class="border-t border-rule">
-      <div class={`py-8 ${containerClass} flex flex-col items-center gap-3`}>
-        <div class="flex items-center gap-3 text-ink-4">
-          <span class="h-px w-12 bg-rule-2"></span>
-          <span class="font-display text-sm italic">❦</span>
-          <span class="h-px w-12 bg-rule-2"></span>
-        </div>
-        <p class="label-caps text-ink-4">
-          &copy; {new Date().getFullYear()} · Katrina’s Blog
-        </p>
-        <p class="font-mono text-xs text-ink-4">
-          <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer" class="hover:text-vermilion transition-colors no-underline">
-            浙ICP备2026045444号
-          </a>
-        </p>
-        <p class="font-mono text-xs text-ink-4 flex items-center justify-center gap-1.5">
-          <a href="https://www.beian.gov.cn/portal/registerSystemInfo?recordcode=31011502406925" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 hover:text-vermilion transition-colors no-underline">
-            <img src="/beian-ghs.png" alt="公安备案" class="h-[16px] w-auto" />
-            <span>沪公网安备31011502406925号</span>
-          </a>
-        </p>
+    <footer class="border-t border-rule text-ink-3 text-xs">
+      <div class="site-width py-8 flex flex-col md:flex-row flex-wrap items-center gap-3 md:gap-6">
+        <p class="md:mr-auto font-display text-sm">&copy; {new Date().getFullYear()} Katrina’s Blog</p>
+        <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer" class="hover:text-accent">浙ICP备2026045444号</a>
+        <a href="https://www.beian.gov.cn/portal/registerSystemInfo?recordcode=31011502406925" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 hover:text-accent">
+          <img src="/beian-ghs.png" alt="公安备案" class="h-4 w-auto" />
+          沪公网安备31011502406925号
+        </a>
       </div>
     </footer>
 
-    <script is:inline>
-      // Theme toggle — flips data-theme, persists to localStorage,
-      // and briefly enables a transition class for a smooth swap.
-      (function () {
-        var toggles = document.querySelectorAll('#theme-toggle, #theme-toggle-mobile');
-        if (!toggles.length) return;
-
-        function enableTransition() {
-          document.documentElement.classList.add('theme-transition');
-          window.setTimeout(function () {
-            document.documentElement.classList.remove('theme-transition');
-          }, 500);
+    <script>
+      const menu = document.querySelector<HTMLInputElement>('#menu-toggle')!;
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && menu.checked) {
+          menu.checked = false;
+          menu.focus();
         }
+      });
+      document.addEventListener('click', (event) => {
+        if (event.target instanceof Element && !event.target.closest('#menu-toggle, [for="menu-toggle"]')) menu.checked = false;
+      });
 
-        function notifyTheme() {
-          var theme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-          document.dispatchEvent(new CustomEvent('themechange', { detail: { theme: theme } }));
-        }
-
-        toggles.forEach(function (btn) {
-          btn.addEventListener('click', function () {
-            var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-            enableTransition();
-            if (isDark) {
-              document.documentElement.removeAttribute('data-theme');
-              try { localStorage.setItem('theme', 'light'); } catch (e) {}
-            } else {
-              document.documentElement.setAttribute('data-theme', 'dark');
-              try { localStorage.setItem('theme', 'dark'); } catch (e) {}
-            }
-            notifyTheme();
-          });
-        });
-
-        // Sync across tabs / windows
-        window.addEventListener('storage', function (e) {
-          if (e.key !== 'theme' && e.key !== null) return;
-          enableTransition();
-          if (e.newValue !== 'light') {
-            document.documentElement.setAttribute('data-theme', 'dark');
-          } else {
-            document.documentElement.removeAttribute('data-theme');
-          }
-          notifyTheme();
-        });
-      })();
+      const root = document.documentElement;
+      function setTheme(theme: 'light' | 'dark') {
+        if (theme === 'light') root.removeAttribute('data-theme');
+        else root.dataset.theme = 'dark';
+        document.dispatchEvent(new CustomEvent('themechange', { detail: { theme } }));
+      }
+      document.querySelector('#theme-toggle')!.addEventListener('click', () => {
+        const theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+        setTheme(theme);
+        try { localStorage.setItem('theme', theme); } catch { /* Storage may be blocked. */ }
+      });
+      window.addEventListener('storage', (event) => {
+        if (event.key === 'theme' || event.key === null) setTheme(event.newValue === 'light' ? 'light' : 'dark');
+      });
     </script>
-
   </body>
 </html>

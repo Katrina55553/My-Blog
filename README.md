@@ -7,8 +7,8 @@
 
 ## 特性
 
-- **Ink & Vellum / Ink & Midnight 双主题**：暖羊皮纸亮色与暖午夜暗色，支持系统偏好、本地持久化和跨标签页同步。
-- **阅读排版**：自托管 Fraunces、Newsreader、Noto Serif SC 等字体。生产构建按全站用字裁剪中文字体，保留 400/600 字重，浏览器按 `unicode-range` 加载所需分片。桌面端文章列表采用双栏布局。
+- **明暗主题**支持在晨景和夜景之间切换。默认使用深色，浏览器保存主题偏好并在标签页之间同步。
+- **阅读排版**：自托管 Fraunces、Newsreader、Noto Serif SC 等字体。生产构建按全站用字裁剪中文字体，保留 400/600 字重，浏览器按 `unicode-range` 加载所需分片。首页、分页和标签详情页可切换卡片与列表视图，浏览器会记住上次选择。
 - **内容导航**：首页和标签详情按日期降序排列，每页 6 篇，搜索页按年份归档。标签总览和详情页的入场延迟最多 450 毫秒，系统开启“减少动态效果”时直接显示内容。
 - **客户端搜索**：首屏展示 6 篇文章。输入关键词后按需检索正文和示例代码，支持多词组合、短语、标签筛选、命中高亮和排序。搜索条件与页码可通过链接分享。
 - **Markdown 增强**：Shiki 代码高亮与一键复制、KaTeX 数学公式、按需加载并随主题切换重绘的 Mermaid 图表。
@@ -63,7 +63,9 @@
     │   └── posts/              # Markdown 文章
     ├── components/
     │   ├── Pagination.astro    # 静态页面与搜索结果分页
-    │   ├── PostCard.astro      # 首页、分页、标签与搜索共用文章卡片
+    │   ├── PostCollection.astro # 首页、分页和标签页的视图切换与分页
+    │   ├── PostCard.astro      # 文章卡片与搜索条目
+    │   ├── PostArt.astro       # 按文章主题匹配装饰图标
     │   ├── PrevNext.astro      # 上一篇/下一篇
     │   └── TableOfContents.astro # 可折叠文章目录与滚动高亮
     ├── layouts/BaseLayout.astro # 全局布局、导航、主题与 SEO

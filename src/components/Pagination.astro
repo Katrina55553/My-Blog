@@ -12,7 +12,7 @@ interface Props {
 const { current, total, base = '', client = false, id } = Astro.props;
 const pages = getPaginationPages(current, total);
 const queryPath = `/${base}`.replace(/\/+/g, '/');
-const pageClass = 'font-mono text-sm min-w-7 sm:min-w-9 h-9 px-1 flex items-center justify-center no-underline transition-colors text-ink-3 hover:text-vermilion hover:bg-paper-2 aria-[current=page]:bg-vermilion aria-[current=page]:text-paper aria-[current=page]:font-semibold';
+const pageClass = 'font-mono text-sm min-w-7 sm:min-w-9 h-9 rounded-lg px-1 flex items-center justify-center no-underline transition-colors text-ink-3 hover:text-accent hover:bg-paper-2 aria-[current=page]:bg-accent aria-[current=page]:text-paper aria-[current=page]:font-semibold';
 const ellipsisClass = 'font-mono text-sm min-w-7 sm:min-w-9 h-9 flex items-center justify-center text-ink-4';
 
 function pageUrl(p: number) {
@@ -25,13 +25,13 @@ function pageUrl(p: number) {
   <blog-pagination id={id} class="block" data-client={client || undefined} data-current={current} data-total={total} data-path={queryPath}>
   <nav class="flex flex-wrap items-center justify-center gap-0.5 sm:gap-1 pt-14" aria-label="分页导航" hidden={client || total <= 1}>
       <a href={pageUrl(Math.max(1, current - 1))} data-page={Math.max(1, current - 1)} data-previous hidden={current <= 1} class="group flex shrink-0 items-center gap-2 px-2 sm:px-4 py-2 no-underline transition-colors" aria-label="上一页">
-        <span class="text-vermilion transition-transform group-hover:-translate-x-1">←</span>
-        <span class="sr-only sm:not-sr-only label-caps text-ink-3 group-hover:text-vermilion transition-colors">上一页</span>
+        <span class="text-accent transition-transform group-hover:-translate-x-1">←</span>
+        <span class="sr-only sm:not-sr-only label-caps text-ink-3 group-hover:text-accent transition-colors">上一页</span>
       </a>
     <span class="hidden sm:block mx-2 h-5 w-px bg-rule"></span>
     <span data-page-list class="flex flex-wrap items-center justify-center gap-0.5 sm:gap-1">
     {pages.map((p) => p === 'ellipsis' ? (
-      <span class={ellipsisClass} aria-hidden="true">……</span>
+      <span class={ellipsisClass} aria-hidden="true">…</span>
     ) : (
       <a
         href={pageUrl(p)}
@@ -46,14 +46,14 @@ function pageUrl(p: number) {
     </span>
     <span class="hidden sm:block mx-2 h-5 w-px bg-rule"></span>
       <a href={pageUrl(Math.min(total, current + 1))} data-page={Math.min(total, current + 1)} data-next hidden={current >= total} class="group flex shrink-0 items-center gap-2 px-2 sm:px-4 py-2 no-underline transition-colors" aria-label="下一页">
-        <span class="sr-only sm:not-sr-only label-caps text-ink-3 group-hover:text-vermilion transition-colors">下一页</span>
-        <span class="text-vermilion transition-transform group-hover:translate-x-1">→</span>
+        <span class="sr-only sm:not-sr-only label-caps text-ink-3 group-hover:text-accent transition-colors">下一页</span>
+        <span class="text-accent transition-transform group-hover:translate-x-1">→</span>
       </a>
   </nav>
   {client && (
     <>
       <template data-page-template><a class={pageClass}></a></template>
-      <template data-ellipsis-template><span class={ellipsisClass} aria-hidden="true">……</span></template>
+      <template data-ellipsis-template><span class={ellipsisClass} aria-hidden="true">…</span></template>
     </>
   )}
   </blog-pagination>

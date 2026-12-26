@@ -67,14 +67,13 @@ async function initializeSearch() {
   // Reuse the server-rendered group shell and shared PostCard template.
   // Cloned article metadata is assigned as text, never parsed as HTML.
   const groupTemplate = list.querySelector<HTMLElement>('[data-year]')?.cloneNode(true) as HTMLElement | undefined;
-  groupTemplate?.querySelector('.grid')!.replaceChildren();
+  groupTemplate?.querySelector('[data-post-list]')!.replaceChildren();
 
-  function createCard(hit: ReturnType<typeof searchPosts>[number], number: number, terms: string[]) {
+  function createCard(hit: ReturnType<typeof searchPosts>[number], terms: string[]) {
     const { post, body, bodyHits } = hit;
     const card = cardTemplate!.content.firstElementChild!.cloneNode(true) as HTMLElement;
     card.dataset.slug = post.slug;
     card.classList.remove('reveal');
-    card.querySelector('[data-entry-number]')!.textContent = String(number).padStart(2, '0');
     const title = card.querySelector<HTMLAnchorElement>('[data-post-title]')!;
     highlight(title, post.title, terms);
     title.href = `/posts/${post.slug}/`;
@@ -89,9 +88,7 @@ async function initializeSearch() {
     }
     const time = card.querySelector('time')!;
     time.dateTime = post.date;
-    time.textContent = new Date(post.date).toLocaleDateString('en-US', {
-      year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC',
-    });
+    time.textContent = post.date;
     const tags = card.querySelector<HTMLElement>('[data-post-tags]')!;
     const tagTemplate = tags.querySelector('a')!;
     tags.replaceChildren(...post.tags.map((tag) => {
@@ -161,8 +158,8 @@ async function initializeSearch() {
     }
     if (searching) {
       // Relevance order can cross year boundaries. Do not regroup the ranked hits.
-      const grid = groupTemplate!.querySelector('.grid')!.cloneNode(false) as HTMLElement;
-      grid.append(...pagePosts.map((hit, i) => createCard(hit, start + i + 1, terms)));
+      const grid = groupTemplate!.querySelector('[data-post-list]')!.cloneNode(false) as HTMLElement;
+      grid.append(...pagePosts.map(hit => createCard(hit, terms)));
       list.replaceChildren(grid);
       return;
     }
@@ -174,7 +171,7 @@ async function initializeSearch() {
 
     const groups = new Map<string, HTMLElement>();
     const fragment = document.createDocumentFragment();
-    pagePosts.forEach((hit, i) => {
+    pagePosts.forEach(hit => {
       const year = hit.post.date.slice(0, 4);
       let group = groups.get(year);
       if (!group) {
@@ -185,7 +182,7 @@ async function initializeSearch() {
         groups.set(year, group);
         fragment.append(group);
       }
-      group.querySelector('.grid')!.append(createCard(hit, start + i + 1, terms));
+      group.querySelector('[data-post-list]')!.append(createCard(hit, terms));
     });
     list.replaceChildren(fragment);
   }

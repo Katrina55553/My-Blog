@@ -9,25 +9,23 @@ interface Props {
 const { prev, next } = Astro.props;
 ---
 
-<nav class="mt-12 pt-8 border-t border-rule grid grid-cols-2 gap-6">
-  {prev ? (
-    <a href={`/posts/${prev.slug}/`} class="text-left no-underline group block">
-      <span class="label-caps text-ink-4 block mb-2 flex items-center gap-1.5">
-        <span class="text-vermilion transition-transform group-hover:-translate-x-1">←</span> <span lang="en">Previous</span>
+<nav aria-label="相邻文章" class="mt-8 pt-6 border-t border-rule grid sm:grid-cols-2 gap-6 [overflow-wrap:anywhere]">
+  {prev && (
+    <a href={`/posts/${prev.slug}/`} class="group no-underline">
+      <span class="mb-1.5 flex items-center gap-2 font-sans text-sm text-ink-3">
+        <span class="text-accent motion-safe:transition-transform motion-safe:group-hover:-translate-x-1" aria-hidden="true">←</span>
+        上一篇
       </span>
-      <span class="font-display font-semibold text-ink text-lg leading-snug group-hover:text-vermilion transition-colors">{prev.data.title}</span>
+      <span class="font-display font-semibold text-ink text-base sm:text-lg leading-snug group-hover:text-accent transition-colors">{prev.data.title}</span>
     </a>
-  ) : (
-    <div />
   )}
-  {next ? (
-    <a href={`/posts/${next.slug}/`} class="text-right no-underline group block">
-      <span class="label-caps text-ink-4 block mb-2 flex items-center justify-end gap-1.5">
-        <span lang="en">Next</span> <span class="text-vermilion transition-transform group-hover:translate-x-1">→</span>
+  {next && (
+    <a href={`/posts/${next.slug}/`} class="group sm:col-start-2 text-right no-underline">
+      <span class="mb-1.5 flex items-center justify-end gap-2 font-sans text-sm text-ink-3">
+        下一篇
+        <span class="text-accent motion-safe:transition-transform motion-safe:group-hover:translate-x-1" aria-hidden="true">→</span>
       </span>
-      <span class="font-display font-semibold text-ink text-lg leading-snug group-hover:text-vermilion transition-colors">{next.data.title}</span>
+      <span class="font-display font-semibold text-ink text-base sm:text-lg leading-snug group-hover:text-accent transition-colors">{next.data.title}</span>
     </a>
-  ) : (
-    <div />
   )}
 </nav>
