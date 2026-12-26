@@ -274,13 +274,16 @@ test('health manifest hashes local referenced assets and skips external URLs', (
       'search/index.html': '<link href="/_astro/main.hash.css" rel="stylesheet">', 'tags/index.html': '<html>tags</html>',
       'posts/example/index.html': '<img src="https://example.org/external.png">', '_astro/main.hash.js': 'javascript',
       '_astro/main.hash.css': 'styles', '_astro/pic.webp': 'image', '_astro/pic-large.webp': 'large image' };
-    for (const name of ['og-image.png', 'search.json', 'site-state.json', 'robots.txt', 'sitemap-index.xml', 'sitemap-0.xml']) files[name] = name;
+    files['search.json'] = JSON.stringify([{ slug: 'example' }]);
+    for (const name of ['og-image.png', 'search-body.json', 'site-state.json', 'robots.txt', 'sitemap-index.xml', 'sitemap-0.xml']) files[name] = name;
     for (const [name, content] of Object.entries(files)) {
       fs.mkdirSync(path.dirname(path.join(directory, name)), { recursive: true });
       fs.writeFileSync(path.join(directory, name), content);
     }
     const manifest = createManifest(directory);
+    assert.equal(manifest.match(/\t\/posts\/example\/\n/g)?.length, 1);
     assert(manifest.includes('\t/site-state.json\n'));
+    assert(manifest.includes('\t/search-body.json\n'));
     assert(manifest.includes(`${crypto.createHash('sha256').update('javascript').digest('hex')}\t/_astro/main.hash.js`));
     assert(manifest.includes('/_astro/pic-large.webp'));
     assert(!manifest.includes('external.png'));
@@ -289,6 +292,55 @@ test('health manifest hashes local referenced assets and skips external URLs', (
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test('health checks cover the latest post and complementary rendering samples without duplicate probes', t => {
+  const dist = fs.mkdtempSync(path.join(os.tmpdir(), 'my-blog-article-samples-'));
+  t.after(() => fs.rmSync(dist, { recursive: true, force: true }));
+  for (const name of ['index.html', 'search/index.html', 'tags/index.html', 'og-image.png', 'search-body.json',
+    'site-state.json', 'robots.txt', 'sitemap-index.xml', 'sitemap-0.xml']) write(path.join(dist, name), name);
+  const code = lines => `<pre class="astro-code github-dark"><code>${'<span class="line">x</span>'.repeat(lines)}</code></pre>`;
+  const diagram = '<pre class="mermaid">graph TD</pre><script src="/_astro/article.js"></script>';
+  const math = '<link href="/_astro/katex.min.hash.css" rel="stylesheet"><span class="katex">x</span>';
+  const articles = {
+    'z-latest': '<img src="/footer.png">',
+    'a-original': code(30) + code(2),
+    'simple-diagram': diagram,
+    'diagram-table': diagram + '<table></table>',
+    'math-short': math + code(30) + code(2),
+    'math-code': math + code(31),
+    'older-math-code': math + code(31),
+    'illustrated': '<img src="/small.webp" srcset="/small.webp 400w, /large.webp 800w">',
+    'unrelated': '<p>Ordinary post</p>',
+  };
+  for (const [slug, html] of Object.entries(articles)) write(path.join(dist, 'posts', slug, 'index.html'), html);
+  const updateIndex = slugs => write(path.join(dist, 'search.json'), JSON.stringify(slugs.map(slug => ({ slug }))));
+  const slugs = Object.keys(articles);
+  updateIndex(slugs);
+  write(path.join(dist, '_astro/article.js'), 'import("./mermaid.core.hash.js")');
+  for (const file of ['footer.png', 'small.webp', 'large.webp', '_astro/mermaid.core.hash.js', '_astro/katex.min.hash.css']) {
+    write(path.join(dist, file), file);
+  }
+  const manifest = createManifest(dist);
+  const urls = manifest.trim().split('\n').map(line => line.split('\t')[1]);
+  assert.equal(new Set(urls).size, urls.length);
+  assert.deepEqual(urls.filter(url => url.startsWith('/posts/')).sort(), [
+    '/posts/a-original/', '/posts/diagram-table/', '/posts/illustrated/', '/posts/math-code/', '/posts/z-latest/',
+  ]);
+  for (const url of ['/small.webp', '/large.webp', '/_astro/article.js', '/_astro/mermaid.core.hash.js', '/_astro/katex.min.hash.css']) {
+    assert(urls.includes(url), `missing rendering asset ${url}`);
+  }
+  assert(manifest.includes(`${sha256(articles['math-code'])}\t/posts/math-code/\n`));
+  updateIndex(['unrelated', ...slugs.filter(slug => slug !== 'unrelated')]);
+  const next = createManifest(dist);
+  assert(next.includes('/posts/unrelated/'));
+  assert(!next.includes('/posts/z-latest/'));
+  fs.unlinkSync(path.join(dist, '_astro/mermaid.core.hash.js'));
+  assert.throws(() => createManifest(dist), /mermaid\.core\.hash\.js/);
+  updateIndex(['../outside']);
+  assert.throws(() => createManifest(dist), /Invalid article slug/);
+  updateIndex([]);
+  assert.throws(() => createManifest(dist), /No article available/);
 });
 
 test('only a positive deployment decision starts the build with the checked snapshot', () => {
@@ -329,7 +381,10 @@ test('the build packages only the verified output and a deploy-only rerun verifi
   assert.equal(publish.env.EXPECTED_SHA256, '${{ needs.build.outputs.checksum }}');
 
   fs.copyFileSync(path.join(__dirname, '../deploy/health-manifest.cjs'), path.join(f.bundle, 'deploy/health-manifest.cjs'));
-  for (const file of ['search/index.html', 'tags/index.html', 'posts/test/index.html', 'search.json', 'site-state.json',
+  const searchIndex = JSON.stringify([{ slug: 'test' }, { slug: 'diagram' }]);
+  write(path.join(f.bundle, 'dist/search.json'), searchIndex);
+  write(path.join(f.bundle, 'dist/posts/diagram/index.html'), '<pre class="mermaid">graph TD</pre>');
+  for (const file of ['search/index.html', 'tags/index.html', 'posts/test/index.html', 'search-body.json', 'site-state.json',
     'og-image.png', 'robots.txt', 'sitemap-index.xml', 'sitemap-0.xml']) write(path.join(f.bundle, 'dist', file), file);
   write(path.join(f.bundle, 'private.txt'), 'must not be included');
   const outputFile = path.join(f.directory, 'outputs');
@@ -353,5 +408,9 @@ test('the build packages only the verified output and a deploy-only rerun verifi
   assert.equal(good.status, 0, good.output);
   assert(!fs.existsSync(path.join(f.directory, 'private.txt')));
   assert(!fs.existsSync(path.join(f.directory, 'deploy/health-manifest.cjs')));
-  assert.equal(fs.readFileSync(path.join(f.current, 'search.json'), 'utf8'), 'search.json');
+  assert.equal(fs.readFileSync(path.join(f.current, 'search.json'), 'utf8'), searchIndex);
+  const requests = f.state().requests.map(request => request.path);
+  assert(requests.includes('/posts/test/'));
+  assert(requests.includes('/posts/diagram/'));
+  assert.equal(fs.readFileSync(path.join(f.current, 'search-body.json'), 'utf8'), 'search-body.json');
 });

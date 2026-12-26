@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { gzipSync } = require('node:zlib');
 const { create: readFont } = require('fontkitten');
+const { createManifest } = require('../deploy/health-manifest.cjs');
 
 const root = path.resolve(__dirname, '..');
 const dist = path.join(root, 'dist');
@@ -171,6 +172,9 @@ for (const file of htmlFiles) {
   }
   const size = [...slices].reduce((sum, name) => sum + sliceSizes.get(name), 0);
   const route = path.relative(dist, file).replaceAll(path.sep, '/');
+  if (route.startsWith('posts/')) {
+    assert(!html.includes('class="katex-error"'), `KaTeX failed to render a formula in ${route}`);
+  }
   const entry = ['index.html', 'tags/index.html', 'search/index.html'].includes(route);
   assert(size <= (entry ? 176 : 640) * 1024, `Chinese subset budget exceeded: ${route} (${size} bytes)`);
   pageFonts.set(route, size);
@@ -191,6 +195,16 @@ assert(!plainArticle.includes('katex.min.'), 'KaTeX CSS loaded on a non-math art
 const searchHtml = fs.readFileSync(path.join(dist, 'search', 'index.html'), 'utf8');
 const activeSearchHtml = searchHtml.replace(/<template\b[^>]*>[\s\S]*?<\/template>/gi, '');
 const searchIndex = JSON.parse(fs.readFileSync(path.join(dist, 'search.json'), 'utf8'));
+const searchBodyBytes = fs.readFileSync(path.join(dist, 'search-body.json'));
+const searchBodies = JSON.parse(searchBodyBytes);
+const bodyGzipBytes = gzipSync(searchBodyBytes).length;
+assert.deepEqual(Object.keys(searchBodies).sort(), searchIndex.map(post => post.slug).sort(), 'search indexes disagree');
+for (const post of searchIndex) {
+  assert.equal(typeof searchBodies[post.slug], 'string', `missing article text: ${post.slug}`);
+  assert(!('body' in post), 'article text leaked into the initial search index');
+}
+assert(!/<link[^>]*href=["']\/search-body\.json/i.test(searchHtml), 'search text must load on demand');
+assert(Object.values(searchBodies).some(body => body.trim()), 'article text index is empty');
 const pageSize = 6;
 assert.equal((activeSearchHtml.match(/<article\b/g) || []).length, Math.min(pageSize, searchIndex.length), 'search must render only the first page of cards');
 assert(Buffer.byteLength(searchHtml) < 48 * 1024, 'search HTML exceeds 48 KiB; check repeated scripts/cards');
@@ -209,6 +223,23 @@ for (let start = 0; start < searchIndex.length; start += pageSize) {
   assert.deepEqual(slugs, searchIndex.slice(start, start + pageSize).map(post => post.slug), 'wrong articles on ' + route);
 }
 assert(plainArticle.includes('id="toc-mobile"'), 'article has no mobile directory');
+
+// Check the actual deployment sample against the rendered site and homepage order.
+const healthUrls = createManifest(dist).trim().split('\n').map(line => line.split('\t')[1]);
+const sampleUrls = healthUrls.filter(url => url.startsWith('/posts/') && url.endsWith('/'));
+assert(sampleUrls.some(url => decodeURIComponent(url) === `/posts/${searchIndex[0].slug}/`), 'latest post missing from health checks');
+const sampleHtml = sampleUrls.map(url => fs.readFileSync(path.join(dist, decodeURIComponent(url), 'index.html'), 'utf8')).join('\n');
+for (const marker of ['<pre class="mermaid"', 'class="katex-mathml"', 'class="katex-display"', '<pre class="astro-code',
+  'data-astro-image=', 'id="toc-mobile"', '<table>']) {
+  if (allHtml.includes(marker)) assert(sampleHtml.includes(marker), `health checks do not cover ${marker}`);
+}
+if (sampleHtml.includes('class="katex-mathml"')) {
+  assert(healthUrls.some(url => /\/katex\.min\..+\.css$/.test(url)), 'KaTeX stylesheet missing from health checks');
+}
+if (sampleHtml.includes('<pre class="mermaid"')) {
+  assert(healthUrls.some(url => /\/mermaid[\w.-]*\.js$/.test(url)), 'Mermaid renderer missing from health checks');
+}
+console.log(`Deployment article samples: ${sampleUrls.join(', ')}`);
 
 function readTagPage(route) {
   const html = fs.readFileSync(path.join(dist, route, 'index.html'), 'utf8');
@@ -252,4 +283,4 @@ assert(
   'numbered sitemap was not built',
 );
 
-console.log(`Build verification passed: ${htmlFiles.length} HTML files, ${aliases.size} post redirects, ${cssBytes} CSS bytes (${cssGzipBytes} gzip), Chinese subset bytes: ${pageFonts.get('index.html')} home, ${Math.max(...pageFonts.values())} max.`);
+console.log(`Build verification passed: ${htmlFiles.length} HTML files, ${aliases.size} post redirects, ${cssBytes} CSS bytes (${cssGzipBytes} gzip), search body ${bodyGzipBytes} bytes gzip, Chinese subset bytes: ${pageFonts.get('index.html')} home, ${Math.max(...pageFonts.values())} max.`);

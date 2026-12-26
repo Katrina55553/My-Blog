@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
-    "verify": "node scripts/test-import-post.cjs && node --experimental-strip-types --test scripts/test-github.mjs && astro check && astro build && node scripts/verify-build.cjs",
+    "verify": "node scripts/test-import-post.cjs && node --experimental-strip-types --test scripts/test-github.mjs scripts/test-search.mjs scripts/test-search-body.mjs && astro check && astro build && node scripts/verify-build.cjs",
     "verify:deploy": "node --test scripts/test-deploy.cjs",
     "preview": "astro preview",
     "astro": "astro",
@@ -25,11 +25,15 @@
     "mermaid": "11.12.0",
     "rehype-katex": "^7.0.1",
     "rehype-slug": "^6.0.0",
+    "remark-gfm": "^4.0.1",
     "remark-math": "^6.0.0",
-    "tailwindcss": "^4.3.0"
+    "remark-parse": "^11.0.0",
+    "tailwindcss": "^4.3.0",
+    "unified": "^11.0.5"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.0",
+    "@types/mdast": "^4.0.4",
     "fontkitten": "1.0.3",
     "sharp": "^0.35.3",
     "subset-font": "2.10.0",

@@ -6,6 +6,7 @@ import Pagination from '../components/Pagination.astro';
 import { POSTS_PER_PAGE } from '../lib/pagination';
 
 const posts = await getSortedPosts();
+const tags = [...new Set(posts.flatMap(post => post.data.tags))].sort((a, b) => a.localeCompare(b, 'zh-CN'));
 const initialPosts = posts.slice(0, POSTS_PER_PAGE);
 const yearCounts = new Map<number, number>();
 for (const post of posts) {
@@ -23,41 +24,60 @@ for (const post of initialPosts) {
 const templatePost = posts[0] && { ...posts[0], data: { ...posts[0].data, tags: [''] } };
 ---
 
-<BaseLayout title="搜索" description="搜索和浏览全部文章">
+<BaseLayout title="搜索" description="按标题、标签、摘要和正文搜索博客文章，支持组合关键词和精确短语。">
   <section>
-    <header class="reveal mb-10">
+    <header class="reveal mb-7">
       <h1 class="font-display font-semibold text-ink tracking-tight text-4xl md:text-5xl leading-[1.05] mb-3">
         搜索
       </h1>
-      <p class="font-newsreader text-lg text-ink-3 italic">按标题、标签或关键词筛选文章。</p>
+      <p id="search-hint" class="text-ink-3">用空格组合关键词，用引号匹配短语。</p>
     </header>
 
     <!-- Search -->
-    <div class="relative mb-12">
-      <svg class="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-      </svg>
-      <input
-        type="text"
-        id="archive-search"
-        aria-label="搜索文章"
-        aria-controls="archive-list"
-        placeholder="搜索文章……"
-        class="w-full bg-paper-2/60 border border-rule hover:border-rule-2 rounded-none pl-11 pr-4 sm:pr-40 py-3 text-base text-ink placeholder-ink-4
-               focus:outline-none focus:border-vermilion focus:bg-paper-2 transition-colors"
-        autocomplete="off"
-        disabled
-        aria-busy="true"
-      />
-      <span class="sr-only sm:not-sr-only sm:absolute sm:right-4 sm:top-1/2 sm:-translate-y-1/2 label-caps text-ink-4 pointer-events-none" id="result-count" role="status" aria-live="polite"></span>
+    <div role="search" class="mb-9 flex flex-wrap items-center gap-x-5 gap-y-3">
+      <div class="relative basis-full sm:flex-1">
+        <svg class="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+        </svg>
+        <input type="text" inputmode="search" id="archive-search" maxlength="160" aria-label="搜索文章"
+          aria-controls="archive-list" aria-describedby="search-hint" placeholder="搜索标题、标签、摘要和正文"
+          class="w-full bg-paper-2/60 border border-rule hover:border-rule-2 rounded-none px-11 py-3 text-base text-ink placeholder-ink-3
+                 focus:outline-none focus:border-vermilion focus:bg-paper-2 transition-colors"
+          autocomplete="off" disabled aria-busy="true" />
+        <button type="button" id="clear-search" aria-label="清空关键词" hidden
+          class="absolute right-0 top-0 h-full w-11 cursor-pointer text-ink-3 hover:text-vermilion">
+          <svg class="mx-auto w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M4 4l12 12M16 4L4 16" />
+          </svg>
+        </button>
+      </div>
+      <label class="flex items-center gap-1 text-ink-2">
+        <span aria-hidden="true" class="font-mono text-vermilion">#</span>
+        <select id="search-tag" aria-label="按标签筛选" class="cursor-pointer py-2 text-sm" disabled>
+          <option value="">全部标签</option>
+          {tags.map(tag => <option value={tag}>{tag}</option>)}
+        </select>
+      </label>
     </div>
 
     <noscript>
       <p class="font-newsreader text-ink-3 mb-8">搜索需要 JavaScript。浏览更多文章请前往 <a href="/">文章列表</a> 或 <a href="/tags/">标签归档</a>。</p>
     </noscript>
     <p id="search-load-error" class="font-newsreader text-ink-3 mb-8" role="status" hidden>搜索暂时无法加载，请刷新重试，或前往 <a href="/">文章列表</a>、<a href="/tags/">标签归档</a> 继续浏览。</p>
+    <p id="body-load-error" class="text-ink-3 mb-5" role="status" hidden>
+      正文未能加载，目前仅搜索标题、标签和摘要。
+      <button type="button" id="retry-search" class="text-vermilion underline cursor-pointer">重试</button>
+    </p>
 
     <!-- Archive list -->
+    <div id="search-results-header" class="flex items-center gap-4 mb-5" hidden>
+      <h2 class="text-ink text-lg"><span role="status" id="result-count"></span></h2>
+      <span class="h-px flex-1 bg-rule"></span>
+      <select id="search-sort" aria-label="搜索结果排序" class="text-ink-2 cursor-pointer py-2 text-sm">
+        <option value="relevance">相关度优先</option>
+        <option value="date">最新发布</option>
+      </select>
+    </div>
     <div id="archive-list" class="space-y-12 scroll-mt-24">
       {[...grouped.entries()].map(([year, yearPosts]) => (
         <div data-year={year}>
@@ -79,15 +99,35 @@ const templatePost = posts[0] && { ...posts[0], data: { ...posts[0].data, tags: 
         <PostCard post={templatePost} number={1} animationDelay={0} searchable />
       </template>
     )}
-    <p id="search-empty" class="font-newsreader text-ink-3 italic" role="status" hidden>没有找到匹配的文章。</p>
+    <p id="search-empty" class="text-ink-3" hidden>
+      试试减少关键词，或<button id="reset-search" type="button" class="text-vermilion cursor-pointer underline">清空筛选</button>。
+    </p>
     <Pagination id="search-pagination" current={1} total={Math.ceil(posts.length / POSTS_PER_PAGE)} base="search/" client />
   </section>
 </BaseLayout>
 
 <style>
-  #archive-search {
+  #archive-search, select {
     /* Use the Chinese font's metrics to keep text centered beside the icon. */
     font-family: var(--chinese-serif), "Newsreader Variable", Georgia, serif;
+  }
+  option {
+    background-color: var(--paper);
+    color: var(--ink);
+  }
+  #archive-list :global(mark) {
+    color: var(--ink);
+    background-color: color-mix(in srgb, var(--vermilion) 23%, transparent);
+    box-shadow: inset 0 -1px var(--vermilion);
+  }
+  #archive-list :global([data-post-description]) {
+    overflow-wrap: anywhere;
+  }
+  #archive-list :global([data-excerpt]::before) {
+    content: '正文';
+    color: var(--vermilion);
+    margin-right: 0.6em;
+    font-size: 0.82em;
   }
 </style>
 

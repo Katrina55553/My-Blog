@@ -10,7 +10,7 @@
 - **Ink & Vellum / Ink & Midnight 双主题**：暖羊皮纸亮色与暖午夜暗色，支持系统偏好、本地持久化和跨标签页同步。
 - **阅读排版**：自托管 Fraunces、Newsreader、Noto Serif SC 等字体。生产构建按全站用字裁剪中文字体，保留 400/600 字重，浏览器按 `unicode-range` 加载所需分片。桌面端文章列表采用双栏布局。
 - **内容导航**：首页和标签详情按日期降序排列，每页 6 篇，搜索页按年份归档。标签总览和详情页的入场延迟最多 450 毫秒，系统开启“减少动态效果”时直接显示内容。
-- **客户端搜索**：静态首屏仅 6 篇，通过元数据索引匹配标题、标签和摘要，按页创建卡片；关键词与页码保存在 URL 中，支持前进后退和无 JavaScript 浏览入口。
+- **客户端搜索**：首屏展示 6 篇文章。输入关键词后按需检索正文和示例代码，支持多词组合、短语、标签筛选、命中高亮和排序。搜索条件与页码可通过链接分享。
 - **Markdown 增强**：Shiki 代码高亮与一键复制、KaTeX 数学公式、按需加载并随主题切换重绘的 Mermaid 图表。
 - **文章阅读**：桌面可折叠目录侧栏、移动端浮动折叠目录与滚动高亮、预计阅读时间、上一篇/下一篇导航。
 - **图片优化**：Markdown 本地图片由 Astro 生成优化资源、响应式 `srcset` 和尺寸信息。
@@ -52,6 +52,8 @@
 │   ├── verify-build.cjs         # 构建产物校验
 │   ├── test-import-post.cjs     # 导入 CLI 隔离测试
 │   ├── test-github.mjs          # GitHub 统计回退与定时发布测试
+│   ├── test-search.mjs          # 搜索匹配、排序、片段与高亮测试
+│   ├── test-search-body.mjs     # Markdown 正文提取测试
 │   └── test-deploy.cjs         # 部署与回滚模拟测试
 ├── astro.config.mjs            # 站点地址、Markdown 插件与图片配置
 └── src/
@@ -68,6 +70,8 @@
     ├── scripts/archive-search.ts # 客户端搜索与分页渲染
     ├── lib/
     │   ├── github.ts           # 获取仓库统计，失败时复用上次有效数据
+    │   ├── search.ts           # 查询解析、相关度排序与命中片段
+    │   ├── search-body.ts      # 构建时从 Markdown 提取可搜索文本
     │   └── pagination.ts       # 每页篇数与分页规则
     ├── pages/
     │   ├── index.astro         # 首页
@@ -77,6 +81,7 @@
     │   ├── tags/[tag]/[...page].astro # 标签筛选与静态分页
     │   ├── search.astro        # 按年份归档、实时搜索与分页
     │   ├── search.json.ts      # 构建时生成的文章元数据 JSON
+    │   ├── search-body.json.ts # 按文章 slug 索引的正文纯文本
     │   ├── site-state.json.ts  # 当前发布的内容摘要、页脚年份与仓库统计
     │   ├── robots.txt.ts       # 爬虫规则
     │   ├── og-image.png.ts     # 构建时生成社交分享图片
@@ -101,13 +106,34 @@ npm run dev
 | `npx astro check` | 检查 Astro / TypeScript 诊断与内容 schema |
 | `npm run build` | 构建静态站点到 `dist/` |
 | `npm run preview` | 本地预览已生成的 `dist/` |
-| `npm run verify` | 导入行为、统计回退与定时发布测试，类型检查、生产构建与产物校验 |
+| `npm run verify` | 导入行为、搜索、统计回退与定时发布测试，类型检查、生产构建与产物校验 |
 | `npm run verify:deploy` | 使用模拟命令验证真实 Bash 部署脚本，不连接服务器 |
 | `npm run import -- "path/to/article.md"` | 导入 Obsidian Markdown 文章 |
 
 提交前运行 `npm run verify`，会检查导入保护、生成路由、404 页面、社交分享图片、图片优化与资源预算。预算包括 CSS 原始体积 320 KiB、gzip 后 112 KiB、每个中文字体分片 64 KiB，以及搜索 HTML 48 KiB。字符范围声明增加 CSS 体积，使浏览器可以只下载所需中文字库分片。
 
 修改部署逻辑时另运行 `npm run verify:deploy`。它会在临时目录运行真实的打包、切换和回滚脚本。Windows 可通过 `BASH_PATH` 指向 Git Bash。CI 会执行同样的行为校验和部署测试。
+
+### 文章抽查
+
+`npm run verify` 会列出本次部署抽查的文章。`deploy/health-manifest.cjs` 从 `dist/search.json` 读取与首页一致的文章顺序，选取最新一篇，并保留原有的文件名排序首篇。随后根据生成的 HTML 补选能覆盖最多未检查功能的文章，覆盖数量相同时优先选较新的文章。同一页面和共享资源只检查一次。
+
+抽查范围包括 Mermaid 图表、KaTeX 公式和块级公式、Shiki 高亮和长代码折叠、响应式图片、表格及移动端目录。构建时还会在所有文章中检查 KaTeX 解析报错。部署时通过 HTTPS 核对样本页面、直接引用的本地资源及按需加载的 Mermaid 核心脚本的 SHA-256 摘要。此步骤验证服务器返回的内容，不在服务器上运行浏览器。
+
+### 文章搜索
+
+打开 `/search/` 可按年份浏览，也可以先选标签缩小范围。输入关键词后，结果默认按相关度排列，通常优先显示标题和标签命中的文章。相关度相同时优先显示新文章，也可以选择“最新发布”直接按日期排序。
+
+| 输入 | 匹配方式 |
+| --- | --- |
+| `Redis 布隆过滤器` | 同一篇文章必须包含两个词，可以分别出现在标题、标签、摘要或正文中 |
+| `Redis集群` | 与 `Redis 集群` 相同，忽略英文大小写及全角、半角英文差异 |
+| `"Redis 集群"` | 在同一处连续匹配短语，也支持中文双引号 |
+| `REPLCONF` | 匹配正文或示例代码中的命令，并显示附近的文字 |
+
+按 `Esc` 清空关键词并保留所选标签。链接中的 `q`、`tag`、`sort` 和 `page` 分别保存关键词、标签、排序和页码。
+
+初次浏览只请求元数据 `/search.json`。首次输入关键词或打开带关键词的链接时再请求 `/search-body.json`，同一页面内后续查询复用已下载的正文。正文加载失败仍可搜索标题、标签和摘要，点击“重试”可重新加载。两个索引随文章一起构建并纳入部署校验。
 
 ### 中文字体加载
 
