@@ -1,27 +1,26 @@
 ---
-import { getCollection } from 'astro:content';
+import { getSortedPosts } from '../lib/posts';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PostCard from '../components/PostCard.astro';
 import Pagination from '../components/Pagination.astro';
 import { POSTS_PER_PAGE } from '../lib/pagination';
 
-const posts = await getCollection('posts');
-const sorted = posts.sort((a, b) => b.data.date.getTime() - a.data.date.getTime());
-const initialPosts = sorted.slice(0, POSTS_PER_PAGE);
+const posts = await getSortedPosts();
+const initialPosts = posts.slice(0, POSTS_PER_PAGE);
 const yearCounts = new Map<number, number>();
-for (const post of sorted) {
+for (const post of posts) {
   const year = post.data.date.getUTCFullYear();
   yearCounts.set(year, (yearCounts.get(year) ?? 0) + 1);
 }
 
-const grouped = new Map<number, typeof sorted>();
+const grouped = new Map<number, typeof posts>();
 for (const post of initialPosts) {
   const year = post.data.date.getUTCFullYear();
   if (!grouped.has(year)) grouped.set(year, []);
   grouped.get(year)!.push(post);
 }
 // Keep one inert card as the client template, including a tag link to clone.
-const templatePost = sorted[0] && { ...sorted[0], data: { ...sorted[0].data, tags: [''] } };
+const templatePost = posts[0] && { ...posts[0], data: { ...posts[0].data, tags: [''] } };
 ---
 
 <BaseLayout title="搜索" description="搜索和浏览全部文章" wide="listing">
@@ -81,7 +80,7 @@ const templatePost = sorted[0] && { ...sorted[0], data: { ...sorted[0].data, tag
       </template>
     )}
     <p id="search-empty" class="font-newsreader text-ink-3 italic" role="status" hidden>没有找到匹配的文章。</p>
-    <Pagination id="search-pagination" current={1} total={Math.ceil(sorted.length / POSTS_PER_PAGE)} base="search/" client />
+    <Pagination id="search-pagination" current={1} total={Math.ceil(posts.length / POSTS_PER_PAGE)} base="search/" client />
   </section>
 </BaseLayout>
 

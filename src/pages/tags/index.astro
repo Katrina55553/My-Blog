@@ -1,8 +1,8 @@
 ---
-import { getCollection } from 'astro:content';
+import { getSortedPosts } from '../../lib/posts';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 
-const posts = await getCollection('posts');
+const posts = await getSortedPosts();
 
 const tagCount = new Map<string, number>();
 for (const post of posts) {

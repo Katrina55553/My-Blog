@@ -1,16 +1,15 @@
 ---
-import { getCollection } from 'astro:content';
+import { getSortedPosts } from '../lib/posts';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import Pagination from '../components/Pagination.astro';
 import PostCard from '../components/PostCard.astro';
 import { POSTS_PER_PAGE } from '../lib/pagination';
 
-const posts = await getCollection('posts');
-const sorted = posts.sort((a, b) => b.data.date.getTime() - a.data.date.getTime());
+const posts = await getSortedPosts();
 
 const perPage = POSTS_PER_PAGE;
-const totalPages = Math.ceil(sorted.length / perPage);
-const pagePosts = sorted.slice(0, perPage);
+const totalPages = Math.ceil(posts.length / perPage);
+const pagePosts = posts.slice(0, perPage);
 
 ---
 
@@ -47,7 +46,7 @@ const pagePosts = sorted.slice(0, perPage);
       <h2 class="label-caps text-ink-2 flex items-center gap-3" lang="en">
         <span class="text-vermilion">§</span> <span>Latest Dispatches</span>
       </h2>
-      <span class="label-caps text-ink-4">{sorted.length} 篇文章</span>
+      <span class="label-caps text-ink-4">{posts.length} 篇文章</span>
     </div>
 
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-x-12 xl:gap-x-20 gap-y-10 lg:gap-y-12">

@@ -1,25 +1,23 @@
 ---
 import katexCssUrl from 'katex/dist/katex.min.css?url';
-import { getCollection } from 'astro:content';
+import { getSortedPosts } from '../../lib/posts';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PrevNext from '../../components/PrevNext.astro';
 import TableOfContents from '../../components/TableOfContents.astro';
 
 export async function getStaticPaths() {
-  const posts = await getCollection('posts');
-  return posts.map((post) => ({
-    params: { slug: post.slug },
-    props: post,
+  const posts = await getSortedPosts();
+  return posts.map((current, index) => ({
+    params: { slug: current.slug },
+    props: {
+      current,
+      prev: posts[index - 1] ?? null,
+      next: posts[index + 1] ?? null,
+    },
   }));
 }
 
-const current = Astro.props;
-
-const posts = await getCollection('posts');
-const sorted = posts.sort((a, b) => b.data.date.getTime() - a.data.date.getTime());
-const idx = sorted.findIndex((p) => p.slug === current.slug);
-const prev = idx > 0 ? sorted[idx - 1] : null;
-const next = idx < sorted.length - 1 ? sorted[idx + 1] : null;
+const { current, prev, next } = Astro.props;
 
 const { Content, headings } = await current.render();
 const { title, date, tags, description } = current.data;
@@ -110,37 +108,7 @@ const tocHeadings = headings.filter((heading) => heading.depth === 2 || heading.
   </div>
 
   <script>
-    document.querySelectorAll('pre.astro-code:not(.mermaid)').forEach((pre) => {
-      const wrapper = document.createElement('div');
-      wrapper.className = 'relative group';
-      pre.parentNode!.insertBefore(wrapper, pre);
-      wrapper.appendChild(pre);
-
-      const btn = document.createElement('button');
-      btn.className = 'absolute top-2.5 right-3 opacity-0 group-hover:opacity-100 transition-all duration-200 text-xs px-2.5 py-1 rounded-md bg-white/5 hover:bg-white/10 text-slate-400 hover:text-slate-200 backdrop-blur border border-white/5';
-      btn.textContent = '复制';
-      btn.onclick = () => {
-        const code = pre.querySelector('code')?.textContent || pre.textContent || '';
-        if (navigator.clipboard) {
-          navigator.clipboard.writeText(code).then(() => {
-            btn.textContent = '已复制！';
-            setTimeout(() => (btn.textContent = '复制'), 2000);
-          });
-        } else {
-          const ta = document.createElement('textarea');
-          ta.value = code;
-          ta.style.position = 'fixed';
-          ta.style.opacity = '0';
-          document.body.appendChild(ta);
-          ta.select();
-          document.execCommand('copy');
-          document.body.removeChild(ta);
-          btn.textContent = '已复制！';
-          setTimeout(() => (btn.textContent = '复制'), 2000);
-        }
-      };
-      wrapper.appendChild(btn);
-    });
+    import '../../scripts/code-blocks';
   </script>
 
   <script>

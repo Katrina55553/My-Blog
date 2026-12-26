@@ -195,6 +195,19 @@ const pageSize = 6;
 assert.equal((activeSearchHtml.match(/<article\b/g) || []).length, Math.min(pageSize, searchIndex.length), 'search must render only the first page of cards');
 assert(Buffer.byteLength(searchHtml) < 48 * 1024, 'search HTML exceeds 48 KiB; check repeated scripts/cards');
 assert(searchIndex.every((post) => typeof post.date === 'string' && Number.isFinite(Date.parse(post.date))), 'search index dates are missing or invalid');
+for (let i = 1; i < searchIndex.length; i++) {
+  const previous = searchIndex[i - 1];
+  const current = searchIndex[i];
+  assert(previous.date > current.date ||
+    (previous.date === current.date && previous.slug.localeCompare(current.slug) < 0),
+    `unexpected post order: ${previous.slug}, ${current.slug}`);
+}
+for (let start = 0; start < searchIndex.length; start += pageSize) {
+  const route = start === 0 ? '/' : `/page/${start / pageSize + 1}/`;
+  const html = fs.readFileSync(path.join(dist, route, 'index.html'), 'utf8');
+  const slugs = Array.from(html.matchAll(/href="\/posts\/([^"]+)\/"/g), (match) => match[1]);
+  assert.deepEqual(slugs, searchIndex.slice(start, start + pageSize).map(post => post.slug), 'wrong articles on ' + route);
+}
 assert(plainArticle.includes('id="toc-mobile"'), 'article has no mobile directory');
 
 function readTagPage(route) {

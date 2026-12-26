@@ -1,8 +1,8 @@
-import { getCollection } from 'astro:content';
+import { getSortedPosts } from '../lib/posts';
 
 export async function GET() {
-  const posts = await getCollection('posts');
-  const data = posts.sort((a, b) => b.data.date.getTime() - a.data.date.getTime()).map((post) => ({
+  const posts = await getSortedPosts();
+  const data = posts.map((post) => ({
     title: post.data.title,
     slug: post.slug,
     tags: post.data.tags,

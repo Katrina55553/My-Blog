@@ -1,14 +1,13 @@
 ---
 import type { InferGetStaticPropsType } from 'astro';
-import { getCollection } from 'astro:content';
+import { getSortedPosts } from '../../../lib/posts';
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import Pagination from '../../../components/Pagination.astro';
 import PostCard from '../../../components/PostCard.astro';
 import { POSTS_PER_PAGE } from '../../../lib/pagination';
 
 export async function getStaticPaths() {
-  const posts = await getCollection('posts');
-  posts.sort((a, b) => b.data.date.getTime() - a.data.date.getTime());
+  const posts = await getSortedPosts();
   const byTag = new Map<string, typeof posts>();
   for (const post of posts) {
     for (const tag of new Set(post.data.tags)) {

@@ -369,6 +369,71 @@ pre.astro-code::before {
     2.5rem 0 0 #27ca40;
 }
 
+.code-block {
+  position: relative;
+  margin: 1.75rem 0;
+  scroll-margin-top: 5rem;
+}
+
+.code-block pre.astro-code {
+  margin: 0;
+  padding-top: 3rem;
+}
+
+.code-block pre.is-collapsed {
+  max-height: calc(3rem + 12lh + 1px);
+  overflow: hidden !important; /* Override Shiki's inline overflow-x */
+}
+
+.code-bar {
+  position: absolute;
+  z-index: 1;
+  inset: 0 0.5rem auto 5.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #cbd5e1;
+  font: 0.75rem/1.4 var(--font-mono);
+  user-select: none;
+}
+
+.code-block button {
+  min-height: 44px;
+  min-width: 44px;
+  padding-inline: 0.75rem;
+  color: #e2e8f0;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.code-block button:focus-visible {
+  outline: 2px solid #93c5fd;
+  outline-offset: -3px;
+}
+
+.code-block button:hover {
+  color: white;
+  text-decoration: underline;
+}
+
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+  .code-block:not(:hover):not(:focus-within) .code-copy:not(.has-result) {
+    opacity: 0;
+  }
+}
+
+.code-block:has(.code-toggle) pre {
+  border-radius: 0.5rem 0.5rem 0 0;
+}
+
+.code-toggle {
+  display: block;
+  width: 100%;
+  background: #24292e;
+  border-top: 1px solid #ffffff26;
+  border-radius: 0 0 0.5rem 0.5rem;
+}
+
 pre.astro-code code {
   font-family: inherit;
   font-size: inherit;
