@@ -43,7 +43,7 @@ const formattedDate = date.toLocaleDateString('en-US', {
 const tocHeadings = headings.filter((heading) => heading.depth === 2 || heading.depth === 3);
 ---
 
-<BaseLayout title={title} description={description} pageType="article" wide>
+<BaseLayout title={title} description={description} pageType="article">
   {hasMath && <link slot="head" rel="stylesheet" href={katexCssUrl} />}
   <div class="flex justify-center gap-3">
     <!-- 主内容区 -->

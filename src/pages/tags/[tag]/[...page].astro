@@ -38,7 +38,7 @@ const { current, total, start, count, posts } = Astro.props;
 const pageLabel = current === 1 ? '' : ` · 第 ${current} 页`;
 ---
 
-<BaseLayout title={`标签: #${tag}${pageLabel}`} description={`标签为 ${tag} 的文章${pageLabel}`} wide="listing">
+<BaseLayout title={`标签: #${tag}${pageLabel}`} description={`标签为 ${tag} 的文章${pageLabel}`}>
   <section>
     <header class="reveal mb-12">
       <p class="label-caps text-vermilion mb-4">§ 归档于</p>

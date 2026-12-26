@@ -8,21 +8,18 @@ interface Props {
   title: string;
   description?: string;
   pageType?: 'website' | 'article';
-  wide?: boolean | 'listing';
 }
 
-const { title, description, pageType = 'website', wide = false } = Astro.props;
+const { title, description, pageType = 'website' } = Astro.props;
 const fullTitle = `${title} | Katrina's blog`;
 const githubStats = await getGitHubRepoStats();
 const starLabel = githubStats && `${githubStats.stars} ${githubStats.stars === 1 ? 'star' : 'stars'}`;
 const forkLabel = githubStats && `${githubStats.forks} ${githubStats.forks === 1 ? 'fork' : 'forks'}`;
-const containerClass = wide === 'listing'
-  ? 'max-w-[90rem] lg:px-12'
-  : wide ? 'max-w-6xl' : 'max-w-3xl';
+const containerClass = 'mx-auto max-w-[90rem] px-5 md:px-8 lg:px-12';
 ---
 
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -43,20 +40,17 @@ const containerClass = wide === 'listing'
     <link rel="canonical" href={Astro.url} />
     <slot name="head" />
     <script is:inline>
-      // Set theme before paint to avoid FOUC. Reads saved pref, else OS preference.
-      (function () {
-        try {
-          var saved = localStorage.getItem('theme');
-          var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-          var theme = saved || (prefersDark ? 'dark' : 'light');
-          if (theme === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
-        } catch (e) { /* localStorage blocked */ }
-      })();
+      // Apply an explicit light preference before the first paint.
+      try {
+        if (localStorage.getItem('theme') === 'light') {
+          document.documentElement.removeAttribute('data-theme');
+        }
+      } catch (e) { /* Keep the dark default when storage is blocked. */ }
     </script>
   </head>
   <body class="text-ink-2 font-serif min-h-screen flex flex-col">
     <header class="sticky top-0 z-20 bg-paper/85 backdrop-blur-md border-b border-rule">
-      <nav class={`mx-auto px-5 md:px-8 h-16 flex items-center justify-between ${containerClass}`}>
+      <nav class={`h-16 flex items-center justify-between ${containerClass}`}>
         <a href="/" class="brand-wordmark no-underline" aria-label="Katrina’s Blog">
           Katrina’s Blog
         </a>
@@ -175,12 +169,12 @@ const containerClass = wide === 'listing'
       </nav>
     </header>
 
-    <main class={`flex-1 mx-auto px-5 md:px-8 py-10 md:py-14 w-full ${containerClass}`}>
+    <main class={`flex-1 py-10 md:py-14 w-full ${containerClass}`}>
       <slot />
     </main>
 
     <footer class="border-t border-rule">
-      <div class={`mx-auto px-5 md:px-8 py-8 ${containerClass} flex flex-col items-center gap-3`}>
+      <div class={`py-8 ${containerClass} flex flex-col items-center gap-3`}>
         <div class="flex items-center gap-3 text-ink-4">
           <span class="h-px w-12 bg-rule-2"></span>
           <span class="font-display text-sm italic">❦</span>
@@ -239,9 +233,9 @@ const containerClass = wide === 'listing'
 
         // Sync across tabs / windows
         window.addEventListener('storage', function (e) {
-          if (e.key !== 'theme') return;
+          if (e.key !== 'theme' && e.key !== null) return;
           enableTransition();
-          if (e.newValue === 'dark') {
+          if (e.newValue !== 'light') {
             document.documentElement.setAttribute('data-theme', 'dark');
           } else {
             document.documentElement.removeAttribute('data-theme');
