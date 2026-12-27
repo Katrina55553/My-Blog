@@ -1,0 +1,111 @@
+html {
+  background-color: var(--paper);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--paper);
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+
+.site-width {
+  width: min(74rem, 90%);
+  margin-inline: auto;
+}
+main > .site-width {
+  padding-top: clamp(2.25rem, 4.5vw, 4rem);
+}
+main > .site-width:not(:first-child) {
+  padding-top: 1.75rem;
+}
+#site-links {
+  align-items: stretch;
+  height: 100%;
+  gap: 2.25rem;
+}
+#site-links a {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: var(--ink-2);
+  font-size: 0.95rem;
+  font-weight: 500;
+  transition: color .2s;
+}
+#site-links a:is([aria-current], :hover) {
+  color: var(--accent);
+}
+#site-links [aria-current]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 2px;
+  background: currentColor;
+}
+.theme-sun,
+[data-theme="dark"] .theme-moon,
+#menu-toggle:checked ~ label path:first-child,
+#menu-toggle:not(:checked) ~ label path:last-child {
+  display: none;
+}
+[data-theme="dark"] .theme-sun {
+  display: block;
+}
+@media (width < 48rem) {
+  .site-header nav { height: 4rem; }
+  #site-links {
+    position: absolute;
+    inset: 100% 0 auto;
+    background: var(--paper);
+    box-shadow: 0 12px 20px #0002;
+    height: auto;
+    padding: .5rem 5%;
+    border-block: 1px solid var(--rule);
+    flex-direction: column;
+    gap: 0;
+  }
+  #site-links a { padding-block: .85rem; }
+  #site-links [aria-current]::after { display: none; }
+}
+
+.label-caps {
+  font: 500 .8125rem/1.5 var(--font-sans);
+  letter-spacing: .04em;
+}
+.page-heading {
+  font: 600 clamp(1.875rem, 4vw, 2.5rem)/1.3 var(--font-display);
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+.post-tag {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  padding: .25rem .625rem;
+  border-radius: .45rem;
+  font: 500 .8125rem/1.4 var(--font-sans);
+  overflow-wrap: anywhere;
+  color: var(--ink-3);
+  background: var(--paper-3);
+  transition: color .2s, background .2s;
+}
+.post-tag span { opacity: .8; }
+.post-tag:is(:hover, [aria-current]) {
+  color: var(--accent);
+  background: color-mix(in srgb, currentColor 12%, var(--paper-2));
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .reveal { animation: rise .35s ease-out backwards; }
+}

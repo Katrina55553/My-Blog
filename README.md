@@ -45,6 +45,8 @@
 │   ├── health-manifest.cjs     # 生成关键页面和资源的校验清单
 │   └── release.sh              # 原子切换、HTTPS 校验与失败回滚
 ├── public/                     # 原样发布的静态文件
+├── playwright.config.ts        # 浏览器测试与本地预览配置
+├── tests/e2e/                  # 搜索、主题、目录、代码复制和折叠的浏览器测试
 ├── scripts/
 │   ├── import-post.cjs          # 导入 Obsidian 文章与图片
 │   ├── compress-images.cjs      # PNG 图片压缩工具
@@ -88,7 +90,7 @@
     │   ├── robots.txt.ts       # 爬虫规则
     │   ├── og-image.png.ts     # 构建时生成社交分享图片
     │   └── 404.astro           # 自定义 404 页面
-    └── styles/global.css      # 双主题令牌、字体与全局样式
+    └── styles/                # 全局入口、主题与字体、基础布局、卡片、正文和代码样式
 ```
 
 ## 本地开发
@@ -109,12 +111,26 @@ npm run dev
 | `npm run build` | 构建静态站点到 `dist/` |
 | `npm run preview` | 本地预览已生成的 `dist/` |
 | `npm run verify` | 导入行为、搜索、统计回退与定时发布测试，类型检查、生产构建与产物校验 |
+| `npm run verify:e2e` | 用 Playwright 在无头 Chromium 中测试已构建的 `dist/` |
 | `npm run verify:deploy` | 使用模拟命令验证真实 Bash 部署脚本，不连接服务器 |
 | `npm run import -- "path/to/article.md"` | 导入 Obsidian Markdown 文章 |
 
 提交前运行 `npm run verify`，会检查导入保护、生成路由、404 页面、社交分享图片、图片优化与资源预算。预算包括 CSS 原始体积 320 KiB、gzip 后 112 KiB、每个中文字体分片 64 KiB，以及搜索 HTML 48 KiB。字符范围声明增加 CSS 体积，使浏览器可以只下载所需中文字库分片。
 
 修改部署逻辑时另运行 `npm run verify:deploy`。它会在临时目录运行真实的打包、切换和回滚脚本。Windows 可通过 `BASH_PATH` 指向 Git Bash。CI 会执行同样的行为校验和部署测试。
+
+### 浏览器测试
+
+首次安装项目依赖或升级 Playwright 后，运行 `npx playwright install --only-shell chromium`。Linux 环境缺少系统依赖时可加 `--with-deps`。
+
+```bash
+npm run verify
+npm run verify:e2e
+```
+
+测试会在 `http://127.0.0.1:4322` 自动启动并关闭 Astro 预览。若已有最新构建，可直接运行第二条命令。要单独验证搜索，运行 `npm run verify:e2e -- search.spec.ts`。失败时可在 `test-results/` 下找到对应的 `trace.zip`，用 `npx playwright show-trace <文件路径>` 查看操作记录。
+
+测试覆盖全文搜索与失败重试、中文字体回退、明暗主题跨标签页同步、桌面和移动端目录，以及代码复制和折叠。复制测试在页面内模拟剪贴板写入成功和拒绝两种结果，保留系统剪贴板内容。
 
 ### 文章抽查
 
@@ -141,7 +157,9 @@ npm run dev
 
 `npm run build` 在页面生成后，从 HTML 收集汉字和中式标点。首页、搜索页和标签总览共享首组字形，其他列表和文章正文按需补充。三个入口页预加载首组的两种字重。新增文章只需正常构建，分片和样式文件按内容哈希命名。裁剪工具仅在构建时运行。
 
-开发服务器使用原始 Fontsource 分片。生产页面也保留这些分片，供生僻字、符号和搜索框新输入的文字回退。检查生产效果请运行 `npm run build` 和 `npm run preview`。
+生产构建将完整的 Fontsource 声明按 400 和 600 字重拆成两份 CSS。静态页面的汉字和中式标点均在裁剪范围内时，两份都不加载。含有子集外字形的页面会保留对应字重的样式链接，关闭 JavaScript 也能使用。字形匹配时优先使用系统中文字体补齐缺字，浏览器再按 `unicode-range` 下载需要的 WOFF2 分片。
+
+搜索页用 `<template>` 暂存尚未启用的回退链接。`src/scripts/search-fonts.ts` 从站点字体声明读取字符范围。输入框、摘要和正文片段需要补字时启用 400 字重，结果标题需要补字时启用 600 字重。每个字重在单页内最多启用一次。开发服务器直接引入两份样式，检查生产加载行为请运行 `npm run build` 和 `npm run preview`。
 
 `npm run verify` 核对字重、字形覆盖、文件摘要和分片大小。按页面匹配的站点子集同时计入两个字重，三个入口页各限 176 KiB，其余页面各限 640 KiB。这个静态预算不含按需回退的原始字体。实测时在浏览器清空缓存，筛选 `noto-serif-sc` 请求即可查看包含回退的下载量。
 
@@ -237,7 +255,7 @@ GitHub API 返回有效数据后，项目将统计保存到 Git 忽略的 `.astr
 | `SERVER_USER` | SSH 登录用户 |
 | `SERVER_SSH_KEY` | SSH 私钥 |
 
-1. CI 执行 `npm run verify` 和 `npm run verify:deploy`，将已验证的 `dist/`、站点配置、发布脚本、提交号和校验清单打包为 `site.tar.gz`。只重跑部署任务时继续使用原构建产物及其摘要。
+1. CI 依次执行 `npm run verify`、`npm run verify:e2e` 和 `npm run verify:deploy`，将已验证的同一份 `dist/`、站点配置、发布脚本、提交号和校验清单打包为 `site.tar.gz`。只重跑部署任务时继续使用原构建产物及其摘要。
 2. 通过 SCP 上传到独立的临时目录。服务器核对压缩包 SHA-256 后解压，检查提交号，将站点复制到新版本目录并逐个校验文件。相同提交的多次构建也有独立目录。
 3. 站点配置或启用链接有变化时，先备份并执行 `nginx -t`。脚本在同一文件系统内原子替换 `current`，仅在配置有变化时重载 Nginx。
 4. 通过本机回环地址访问 `https://blog.cogod.cn`，验证证书并核对首页、搜索、标签、文章和相关资源的响应摘要。失败时恢复原链接和配置并复查旧站点。初次安装没有旧站点时，撤销本次切换。
@@ -250,7 +268,7 @@ GitHub API 返回有效数据后，项目将统计保存到 Git 忽略的 `.astr
 | 站点域名、尾斜杠、Markdown 与图片处理 | `astro.config.mjs` |
 | 品牌、导航、SEO 与备案信息 | `src/layouts/BaseLayout.astro` |
 | 首页文案与文章页作者信息 | `src/pages/index.astro`、`src/pages/posts/[...slug].astro` |
-| 字体、配色与双主题样式 | `src/styles/global.css`、`src/layouts/BaseLayout.astro` |
+| 字体、配色与双主题样式 | `src/styles/theme.css`、`src/layouts/BaseLayout.astro`、`scripts/chinese-fonts.mjs` |
 | 每页文章数（当前为 6） | `src/lib/pagination.ts` |
 | GitHub 仓库统计地址与缓存 | `src/lib/github.ts` |
 | 定时发布判断、线上记录地址与内容摘要范围 | `deploy/plan.mjs`、`.github/workflows/deploy.yml` |

@@ -5,8 +5,6 @@ tags: [数据库, SQL]
 description: SQL（Structured Query Language）结构化查询语言，涵盖 DDL、DML、DQL、DCL 基础语法与示例。
 ---
 
-# SQL 基础
-
 SQL（Structured Query Language）结构化查询语言
 
 关系型数据库的标准操作语言

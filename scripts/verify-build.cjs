@@ -106,10 +106,26 @@ const cssGzipBytes = cssSources.reduce((sum, source) => sum + gzipSync(source).l
 assert(cssBytes < 320 * 1024, `CSS budget exceeded: ${cssBytes} bytes`);
 assert(cssGzipBytes < 112 * 1024, `Compressed CSS budget exceeded: ${cssGzipBytes} bytes`);
 const chineseFonts = assetFiles.filter((file) => path.basename(file).startsWith('noto-serif-sc-'));
-assert(chineseFonts.some(file => /noto-serif-sc-\d+-/.test(file)), 'missing Fontsource fallback slices');
 for (const file of chineseFonts) {
   assert(file.endsWith('.woff2'), `unexpected Chinese font format: ${file}`);
   assert(fs.statSync(file).size < 64 * 1024, `Chinese font slice exceeds 64 KiB: ${file}`);
+}
+
+// The full Fontsource ranges must stay in separate, independently loadable sheets.
+const fallbackSheets = new Map();
+for (const weight of [400, 600]) {
+  const pattern = new RegExp(`noto-serif-sc-\\d+-${weight}-normal`);
+  const matches = cssFiles.filter((_, i) => pattern.test(cssSources[i].toString()));
+  assert.equal(matches.length, 1, `expected one ${weight} fallback stylesheet`);
+  const href = '/_astro/' + path.basename(matches[0]);
+  const css = fs.readFileSync(matches[0], 'utf8');
+  const source = fs.readFileSync(require.resolve(`@fontsource/noto-serif-sc/${weight}.css`), 'utf8');
+  const expected = [...source.matchAll(/files\/(noto-serif-sc-[\w-]+)\.woff2/g)].map(m => m[1]);
+  const slices = [...css.matchAll(/url\((\/_astro\/(noto-serif-sc-[\w-]+)\.[\w-]+\.woff2)\)/g)];
+  assert(expected.length > 0 && slices.every(([, url]) => builtUrls.has(url)), `missing fallback asset for ${weight}`);
+  assert.deepEqual(slices.map(m => m[2]).sort(), expected.sort(), `incomplete ${weight} fallback`);
+  assert.equal((css.match(/unicode-range:/g) ?? []).length, expected.length, `missing unicode ranges in ${href}`);
+  fallbackSheets.set(weight, href);
 }
 
 // Check the deployed stylesheet and the font files it actually references.
@@ -154,17 +170,38 @@ for (const [weight, chars] of coverage) {
   }
 }
 
+function checkPostFormatting(html, route) {
+  assert.equal((html.match(/<h1\b/gi) ?? []).length, 1, `Expected one article title in ${route}`);
+  // Preserve the text on both sides of inline code, but ignore Markdown examples in code.
+  const prose = html
+    .replace(/<(pre|code|script|style|math)\b[^>]*>[\s\S]*?<\/\1>/gi, '…')
+    .replace(/<\/(?:p|li|td|th|h[1-6])>/gi, '\n')
+    .replace(/<[^>]+>/g, '');
+  const marker = prose.match(/\*\*(?!\s)[^*\n]+(?<!\s)\*\*/);
+  assert(!marker, `Unrendered Markdown in ${route}: ${marker?.[0]}`);
+}
+
 // Count each matching or preloaded site slice once, conservatively including both weights.
 const pageFonts = new Map();
 for (const file of htmlFiles) {
   const html = fs.readFileSync(file, 'utf8');
   assert(html.includes(`rel="stylesheet" href="${siteHref}"`), `missing font stylesheet: ${file}`);
+  const chars = chineseChars(html);
+  const head = html.split('</head>')[0];
+  const activeHead = head.replace(/<template\b[^>]*>[\s\S]*?<\/template>/gi, '');
+  for (const [weight, href] of fallbackSheets) {
+    const needsFallback = [...chars].some(char => !coverage.get(weight).has(char.codePointAt(0)));
+    assert.equal(activeHead.includes(href), needsFallback, `wrong ${weight} fallback loading on ${file}`);
+    if (file === path.join(dist, 'search', 'index.html')) {
+      assert(head.includes(href), `search missing ${weight} fallback`);
+    }
+  }
   const slices = new Set();
   for (const [, name] of html.matchAll(/href="\/_astro\/(noto-serif-sc-site-[\w.-]+\.woff2)"/g)) {
     assert(sliceSizes.has(name), `unknown preloaded font: ${name}`);
     slices.add(name);
   }
-  for (const char of chineseChars(html)) {
+  for (const char of chars) {
     for (const chars of coverage.values()) {
       const name = chars.get(char.codePointAt(0));
       if (name) slices.add(name);
@@ -173,6 +210,7 @@ for (const file of htmlFiles) {
   const size = [...slices].reduce((sum, name) => sum + sliceSizes.get(name), 0);
   const route = path.relative(dist, file).replaceAll(path.sep, '/');
   if (route.startsWith('posts/')) {
+    checkPostFormatting(html, route);
     assert(!html.includes('class="katex-error"'), `KaTeX failed to render a formula in ${route}`);
   }
   const entry = ['index.html', 'tags/index.html', 'search/index.html'].includes(route);

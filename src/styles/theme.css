@@ -1,0 +1,69 @@
+/* Self-hosted fonts (fontsource) — bundled into /_astro/, no external CDN */
+@import "@fontsource-variable/fraunces/full.css";
+@import "@fontsource-variable/newsreader";
+@import "@fontsource-variable/newsreader/wght-italic.css";
+@import "@fontsource-variable/jetbrains-mono";
+@font-face {
+  font-family: "Dancing Script";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url("@fontsource/dancing-script/files/dancing-script-latin-600-normal.woff2") format("woff2");
+}
+
+/* Morning and midnight */
+:root {
+  color-scheme: light;
+  --chinese-system: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC";
+  --chinese-serif: "Noto Serif SC Site", "Songti SC", SimSun, "Noto Serif CJK SC", var(--chinese-system), "Noto Serif SC";
+  --paper: #f6f8fc;
+  --paper-2: #fff;
+  --paper-3: #e8eef6;
+  --ink: #18253b;
+  --ink-2: #35445b;
+  --ink-3: #52647b;
+  --ink-4: #607086;
+  --rule: #dfe5ee;
+  --rule-2: #c7d1e0;
+  --accent: #995421;
+  --tag-tint: 42%;
+  --code-text: #365a96;
+  --code-bg: rgb(56 102 167 / 7%);
+  --code-border: rgb(56 102 167 / 12%);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #0b1220;
+  --paper-2: #131d2f;
+  --paper-3: #202e45;
+  --ink: #f4f5fb;
+  --ink-2: #c9d2e2;
+  --ink-3: #aab7cd;
+  --ink-4: #94a4be;
+  --rule: #263348;
+  --rule-2: #394960;
+  --accent: #ffd18c;
+  --tag-tint: 58%;
+  --code-text: #a7d0ff;
+  --code-bg: rgb(119 175 243 / 9%);
+  --code-border: rgb(119 175 243 / 14%);
+}
+
+@theme inline {
+  --font-sans: system-ui, var(--chinese-system), "Noto Serif SC Site", "Noto Serif SC", sans-serif;
+  --font-display: "Fraunces Variable", var(--chinese-serif), Georgia, serif;
+  --font-serif: "Newsreader Variable", var(--chinese-serif), Georgia, serif;
+  --font-newsreader: var(--font-serif);
+  --font-mono: "JetBrains Mono Variable", "Fira Code", "Cascadia Code", var(--chinese-serif), monospace;
+  --color-paper: var(--paper);
+  --color-paper-2: var(--paper-2);
+  --color-paper-3: var(--paper-3);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-ink-4: var(--ink-4);
+  --color-rule: var(--rule);
+  --color-rule-2: var(--rule-2);
+  --color-accent: var(--accent);
+}

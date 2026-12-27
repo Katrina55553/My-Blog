@@ -25,10 +25,11 @@ const fontsourceWoff2Only = {
   name: 'fontsource-woff2-only',
   enforce: 'pre',
   transform(code, id) {
-    const normalizedId = id.replaceAll('\\', '/');
+    const normalizedId = id.split('?')[0].replaceAll('\\', '/');
     if (!normalizedId.includes('/@fontsource/noto-serif-sc/') || !normalizedId.endsWith('.css')) return null;
-    // Keep Fontsource's unicode-range declarations while omitting legacy files.
-    return code.replace(/,\s*url\([^)]*\.woff\)\s*format\([^)]*\)/g, '');
+    // Keep even the smallest fallback slices out of the stylesheet.
+    return code.replace(/,\s*url\([^)]*\.woff\)\s*format\([^)]*\)/g, '')
+      .replace(/\.woff2\)/g, '.woff2?no-inline)');
   },
 };
 

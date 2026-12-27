@@ -1,6 +1,6 @@
 ---
-import '@fontsource/noto-serif-sc/400.css';
-import '@fontsource/noto-serif-sc/600.css';
+import fallbackRegular from '@fontsource/noto-serif-sc/400.css?url';
+import fallbackSemibold from '@fontsource/noto-serif-sc/600.css?url';
 import '../styles/global.css';
 import { getGitHubRepoStats } from '../lib/github';
 
@@ -44,6 +44,9 @@ const isCurrent = (href: string) => href === '/' ? path === '/' || path.startsWi
     <meta name="twitter:title" content={fullTitle} />
     <meta name="twitter:image" content={new URL('/og-image.png', Astro.url).href} />
     <link rel="canonical" href={Astro.url} />
+    <!-- Development uses both stylesheets. The font build hook selects them per page. -->
+    <link data-cjk-fallback="400" rel="stylesheet" href={fallbackRegular} />
+    <link data-cjk-fallback="600" rel="stylesheet" href={fallbackSemibold} />
     <slot name="head" />
     <script is:inline>
       // Apply an explicit light preference before the first paint.

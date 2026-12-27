@@ -5,6 +5,37 @@ const crypto = require('crypto');
 const usage = 'Usage: node scripts/import-post.cjs "path/to/article.md" [--force] [--dry-run]';
 const projectDir = path.resolve(__dirname, '..');
 
+function rewriteMarkdown(source, replaceImage) {
+  // Remark excludes a leading BOM from its source offsets.
+  const bom = source.startsWith('\uFEFF') ? '\uFEFF' : '';
+  const markdown = source.slice(bom.length);
+  const header = markdown.match(/^---[ \t]*\r?\n(?:[^\n]*\n)*?---[ \t]*(?:\r?\n|$)/)?.[0] ?? '';
+  const body = markdown.slice(header.length);
+  let output = bom + header.replace(
+    /^(date:[ \t]*)(\d{4})-(\d{1,2})-(\d{1,2})(?=[ \t]*$)/m,
+    (_, prefix, y, m, d) => prefix + y + '-' + m.padStart(2, '0') + '-' + d.padStart(2, '0')
+  );
+  if (!body.includes('![[')) return output + body;
+
+  // Use Markdown source offsets so examples and original line endings survive verbatim.
+  const { unified } = require('unified');
+  const { default: remarkParse } = require('remark-parse');
+  const imageRegex = /!\[\[([^\]\r\n]+?\.(?:png|jpg|jpeg|gif|svg|webp))(?:\|[^\]\r\n]*)?\]\]/gi;
+  let offset = 0;
+  function visit(node) {
+    if (node.type === 'code' || node.type === 'inlineCode') {
+      const { start, end } = node.position;
+      output += body.slice(offset, start.offset).replace(imageRegex, replaceImage);
+      output += body.slice(start.offset, end.offset);
+      offset = end.offset;
+    } else {
+      node.children?.forEach(visit);
+    }
+  }
+  visit(unified().use(remarkParse).parse(body));
+  return output + body.slice(offset).replace(imageRegex, replaceImage);
+}
+
 function main() {
   const args = process.argv.slice(2);
   if (args.includes('--help') || args.includes('-h')) {
@@ -25,7 +56,7 @@ function main() {
     throw new Error('The source must be a Markdown (.md) file.');
   }
   if (!fs.statSync(source).isFile()) throw new Error(`Source is not a file: ${source}`);
-  let content = fs.readFileSync(source, 'utf-8');
+  const markdown = fs.readFileSync(source, 'utf-8');
 
   const basename = path.basename(source, path.extname(source));
   const slug = basename
@@ -47,7 +78,7 @@ function main() {
   }
 
   // Resolve every embed before creating directories or writing any files.
-  // An explicit, existing path wins; a basename fallback must be unambiguous.
+  // Only bare filenames can fall back to an unambiguous recursive match.
   function findFiles(dir, filename, matches = []) {
     const entries = fs.readdirSync(dir, { withFileTypes: true });
     for (const entry of entries) {
@@ -59,8 +90,7 @@ function main() {
   }
 
   const imagePlans = new Map();
-  const imageRegex = /!\[\[([^\]\n]+?\.(?:png|jpg|jpeg|gif|svg|webp))(?:\|[^\]\n]*)?\]\]/gi;
-  content = content.replace(imageRegex, (_fullMatch, imagePath) => {
+  const content = rewriteMarkdown(markdown, (_fullMatch, imagePath) => {
     const normalizedPath = imagePath.replace(/[\\/]/g, path.sep);
     const imageName = path.basename(normalizedPath);
     const extension = path.extname(imageName).toLowerCase();
@@ -75,6 +105,7 @@ function main() {
     if (fs.existsSync(directPath) && fs.statSync(directPath).isFile()) {
       foundPath = directPath;
     } else {
+      if (normalizedPath !== imageName) throw new Error(`Image not found: ${imagePath}`);
       const matches = findFiles(sourceDir, imageName);
       if (matches.length === 0) throw new Error(`Image not found: ${imagePath}`);
       if (matches.length > 1) {
@@ -98,12 +129,6 @@ function main() {
     imagePlans.set(assetName, { source: foundPath, dest: assetDest, bytes, exists });
     return `![${imageName}](../../assets/images/${assetName})`;
   });
-
-  // Fix date format: 2026-5-14 -> 2026-05-14.
-  content = content.replace(
-    /^date:\s*(\d{4})-(\d{1,2})-(\d{1,2})$/m,
-    (_, y, m, d) => `date: ${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`
-  );
 
   console.log(`${dryRun ? '[dry-run] ' : ''}${destinationExists ? 'Overwrite' : 'Create'} article: ${dest}`);
   for (const plan of imagePlans.values()) {

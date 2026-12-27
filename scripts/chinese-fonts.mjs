@@ -8,6 +8,7 @@ import subsetFont from 'subset-font';
 
 const require = createRequire(import.meta.url);
 const entryPages = new Set(['index.html', 'tags/index.html', 'search/index.html']);
+const chineseCharacters = /[\p{Script=Han}\u3000-\u303f\uff00-\uffef]/gu;
 const sliceLimit = 64 * 1024;
 // Most groups fit in one slice at this size. Check the encoded bytes as well.
 const charsPerSlice = 290;
@@ -19,7 +20,7 @@ function groupCharacters(pages) {
   const groups = [new Set(), new Set(), new Set()];
   for (const [file, html] of pages) {
     const group = entryPages.has(file) ? 0 : file.startsWith('posts/') ? 2 : 1;
-    for (const char of html.match(/[\p{Script=Han}\u3000-\u303f\uff00-\uffef]/gu) ?? []) {
+    for (const char of html.match(chineseCharacters) ?? []) {
       groups[group].add(char);
     }
   }
@@ -65,7 +66,18 @@ async function buildFaces(dir, groups, weight) {
   for (const group of supported) {
     for (let i = 0; i < group.length; i += charsPerSlice) await emit(group.slice(i, i + charsPerSlice));
   }
-  return faces;
+  return { faces, coverage: new Set(supported.flat()) };
+}
+
+// Keep real links for missing glyphs, including when JavaScript is disabled.
+// On search, inert templates let the client activate either weight independently.
+function selectFallbacks(html, file, coverage) {
+  const chars = new Set(html.match(chineseCharacters) ?? []);
+  return html.replace(/<link data-cjk-fallback="(400|600)"[^>]*>/g, (link, weight) => {
+    const supported = coverage.get(Number(weight));
+    for (const char of chars) if (!supported.has(char)) return link;
+    return file === 'search/index.html' ? `<template data-cjk-weight="${weight}">${link}</template>` : '';
+  });
 }
 
 /** @returns {import('astro').AstroIntegration} */
@@ -81,8 +93,10 @@ export function chineseFonts() {
         const groups = groupCharacters(pages);
         const rules = [];
         const preloads = [];
+        const coverage = new Map();
         for (const weight of [400, 600]) {
-          const faces = await buildFaces(root, groups, weight);
+          const { faces, coverage: supported } = await buildFaces(root, groups, weight);
+          coverage.set(weight, supported);
           rules.push(...faces.map(face => face.rule));
           preloads.push(`<link rel="preload" href="${faces[0].url}" as="font" type="font/woff2" crossorigin>`);
         }
@@ -91,7 +105,8 @@ export function chineseFonts() {
         copyFileSync(require.resolve('@fontsource/noto-serif-sc/LICENSE'), join(root, 'noto-serif-sc-license.txt'));
         for (const [file, html] of pages) {
           const links = entryPages.has(file) ? preloads.join('') + stylesheet : stylesheet;
-          writeFileSync(join(root, file), html.replace('</head>', links + '</head>'));
+          const page = selectFallbacks(html, file, coverage);
+          writeFileSync(join(root, file), page.replace('</head>', links + '</head>'));
         }
         logger.info(`Generated ${rules.length} shared Chinese font slices for ${pages.length} pages`);
       },

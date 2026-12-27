@@ -215,6 +215,12 @@ const storageKey = articleSlug ? 'toc-collapsed-' + articleSlug : 'toc-collapsed
     window.addEventListener('scroll', queueUpdate, { passive: true });
     window.addEventListener('resize', queueMeasurements, { passive: true });
     window.addEventListener('load', queueMeasurements, { once: true });
+    // The article's entrance transform moves headings without triggering ResizeObserver.
+    for (const event of ['animationend', 'animationcancel']) {
+      article?.addEventListener(event, (e) => {
+        if (e.target === article) queueMeasurements();
+      });
+    }
     if ('ResizeObserver' in window) {
       const observer = new ResizeObserver(queueMeasurements);
       if (article) observer.observe(article);

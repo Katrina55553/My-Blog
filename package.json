@@ -6,6 +6,7 @@
     "dev": "astro dev",
     "build": "astro build",
     "verify": "node scripts/test-import-post.cjs && node --experimental-strip-types --test scripts/test-github.mjs scripts/test-search.mjs scripts/test-search-body.mjs && astro check && astro build && node scripts/verify-build.cjs",
+    "verify:e2e": "playwright test",
     "verify:deploy": "node --test scripts/test-deploy.cjs",
     "preview": "astro preview",
     "astro": "astro",
@@ -33,6 +34,7 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.0",
+    "@playwright/test": "1.66.1",
     "@types/mdast": "^4.0.4",
     "fontkitten": "1.0.3",
     "sharp": "^0.35.3",

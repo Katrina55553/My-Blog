@@ -78,6 +78,6 @@ description: NoSQL（Not Only SQL）泛指非关系型数据库，涵盖键值�
 
 ## 注意事项
 
-1. **NoSQL 不是 SQL 的替代品，而是补充。** 现代系统多采用**混合持久化（Polyglot Persistence）**策略——MySQL 存核心交易订单，Redis 做缓存加速，MongoDB 存柔性日志，各取所长。
+1. **NoSQL 不是 SQL 的替代品，而是补充。** 现代系统多采用**混合持久化**（Polyglot Persistence）策略——MySQL 存核心交易订单，Redis 做缓存加速，MongoDB 存柔性日志，各取所长。
 2. 对需要**强一致性、复杂事务、固定维度报表**的场景，SQL 依然是不可撼动的基石。
 3. **边界正在模糊。** 如今的数据库不再"非黑即白"：**PostgreSQL** 原生支持 JSONB（文档型），**Redis** 支持 Stream 和 JSON 模块，**ArangoDB** 同时涵盖文档与图。选型时请结合你的真实业务压力，而非盲目追新。

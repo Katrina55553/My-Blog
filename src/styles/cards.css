@@ -1,0 +1,115 @@
+/* The search template and paginated collections share the same card markup. */
+.post-grid {
+  display: grid;
+  gap: 1.5rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+}
+.post-card {
+  --tint: #649ff5;
+  --pad: clamp(1.25rem, 1.9vw, 1.7rem);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--pad);
+  overflow-wrap: anywhere;
+  background: radial-gradient(ellipse 70% 80% at 97% 0%, color-mix(in srgb, var(--tint) 8%, transparent), transparent), var(--paper-2);
+  border: 1px solid var(--rule);
+  border-radius: 1rem;
+  transition: border-color .2s, box-shadow .2s;
+}
+.post-card:nth-child(6n+2) { --tint: #af8df1; }
+.post-card:nth-child(6n+3) { --tint: #61c8b4; }
+.post-card:nth-child(6n+4) { --tint: #e9af64; }
+.post-card:nth-child(6n+5) { --tint: #ef8f9e; }
+.post-card:nth-child(6n+6) { --tint: #74c4eb; }
+.post-card:is(:hover, :focus-within) {
+  border-color: color-mix(in srgb, var(--tint) 58%, var(--rule));
+  box-shadow: 0 .5rem 2rem rgb(0 0 0 / 8%);
+}
+.post-art {
+  position: absolute;
+  right: 1rem;
+  top: .55rem;
+  width: clamp(5rem, 7vw, 6rem);
+  color: color-mix(in srgb, var(--tint) 80%, var(--ink));
+}
+.post-date {
+  display: flex;
+  gap: .5rem;
+  align-items: center;
+  font: 400 .8125rem/1.5 var(--font-mono);
+  color: var(--ink-4);
+}
+.post-card h3 {
+  margin-block: 1.5rem .65rem;
+  font: 600 clamp(1.25rem, 1.65vw, 1.45rem)/1.45 var(--font-display);
+  color: var(--ink);
+}
+.post-card h3 a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 1rem;
+}
+.post-card p {
+  color: var(--ink-3);
+  font-size: .9375rem;
+  line-height: 1.8;
+  text-wrap: pretty;
+}
+.post-grid:not(.post-list) .post-card p {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.post-tags {
+  display: flex;
+  gap: .45rem;
+  flex-wrap: wrap;
+  margin-top: auto;
+  padding: 1.25rem 2rem 0 0;
+}
+.post-grid:not(.post-list) .post-tag:not(:hover, [aria-current]) {
+  color: color-mix(in srgb, var(--tint) var(--tag-tint), var(--ink));
+  background: color-mix(in srgb, var(--tint) 12%, var(--paper-2));
+}
+.post-arrow {
+  position: absolute;
+  right: var(--pad);
+  bottom: calc(var(--pad) + 2px);
+  pointer-events: none;
+  color: var(--ink-4);
+  transition: color .2s, translate .2s;
+}
+.post-card:is(:hover, :focus-within) .post-arrow {
+  color: var(--accent);
+  translate: 3px;
+}
+.post-list {
+  grid-template-columns: 1fr;
+  gap: 0;
+  border-top: 1px solid var(--rule);
+}
+.post-list .post-card {
+  padding-inline: 0 2rem;
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--rule);
+  border-radius: 0;
+  box-shadow: none;
+}
+.post-list .post-art { display: none; }
+.post-list h3 { margin-block: .4rem; }
+.post-list .post-tags { padding: .7rem 0 0; }
+.post-list .post-arrow { right: .25rem; top: var(--pad); }
+.post-list h3 a:hover { color: var(--accent); }
+@media (min-width: 48rem) {
+  .post-list .post-card { padding-inline: 10.5rem 3rem; }
+  .post-list h3 { margin-top: 0; }
+  .post-list .post-date { position: absolute; left: 0; top: calc(var(--pad) + .4rem); }
+}
+@media (max-width: 48rem) {
+  .post-grid:not(.post-list) { gap: 1rem; }
+}

@@ -126,6 +126,48 @@ try {
     assert.deepEqual(fs.readFileSync(path.join(images, fs.readdirSync(images)[0])), Buffer.from('a'));
   });
 
+  fixture('missing-explicit-path-never-substitutes-a-different-image', ({ root, run }) => {
+    write(root, 'notes/valid.png', 'valid image');
+    write(root, 'notes/other/shot.png', 'wrong image');
+    write(root, 'src/content/posts/post.md', 'keep original');
+    for (const reference of ['old/shot.png', 'old\\shot.png', './shot.png']) {
+      const note = write(root, 'notes/post.md', `![[valid.png]]\n![[${reference}]]`);
+      expectFailureWithoutWrites(root, run, [note, '--force'], /Image not found: .*shot\.png/);
+    }
+  });
+
+  fixture('only-prose-embeds-are-resolved', ({ root, run }) => {
+    const examples = [
+      '说明 `![[missing.png]]` 和 ``示例 `![[shot.png]]` ``。',
+      '',
+      '````markdown', '```', '![[missing.png]]', '```', '````',
+      '> ~~~', '> ![[missing.png]]', '> ~~~',
+      '',
+      '    ![[missing.png]]',
+      '',
+    ].join('\r\n');
+    const note = write(root, 'notes/post.md', '\uFEFF' + examples + '\r\n![[shot.png|640]]`![[missing.png]]`');
+    const bytes = Buffer.from('unique image');
+    write(root, 'notes/other/shot.png', bytes);
+    const result = run(note);
+    assert.equal(result.status, 0, result.output);
+    const article = fs.readFileSync(path.join(root, 'src/content/posts/post.md'), 'utf8');
+    const hash = crypto.createHash('sha256').update(bytes).digest('hex').slice(0, 10);
+    assert.equal(article, '\uFEFF' + examples + `\r\n![shot.png](../../assets/images/shot-${hash}.png)` + '`![[missing.png]]`');
+  });
+
+  fixture('only-normalize-dates-in-leading-frontmatter', ({ root, run }) => {
+    const example = '```yaml\r\ndate: 2026-1-2\r\n```\r\n';
+    const header = '\uFEFF---\r\ndate: 2026-5-4\r\n---\r\n';
+    for (const prefix of ['', '正文\r\n---\r\n', header, '---\r\ntitle: 示例\r\n---\r\n']) {
+      const note = write(root, 'notes/post.md', prefix + example);
+      const result = run(note, '--force');
+      assert.equal(result.status, 0, result.output);
+      const article = fs.readFileSync(path.join(root, 'src/content/posts/post.md'), 'utf8');
+      assert.equal(article, prefix.replace('2026-5-4', '2026-05-04') + example);
+    }
+  });
+
   fixture('empty-slug-is-read-only', ({ root, run }) => {
     const note = write(root, 'notes/!!!.md', '![[image.png]]');
     write(root, 'notes/image.png', 'image');

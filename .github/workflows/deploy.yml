@@ -67,6 +67,8 @@ jobs:
         env:
           BLOG_CONTENT_HASH: ${{ needs.plan.outputs.content }}
           BLOG_GITHUB_STATS: ${{ needs.plan.outputs.stats }}
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run verify:e2e
       - run: npm run verify:deploy
       - name: Package the verified static site
         id: package

@@ -1,4 +1,5 @@
 import { POSTS_PER_PAGE } from '../lib/pagination';
+import { createFontFallback } from './search-fonts';
 import { bodyExcerpt, buildSearchIndex, highlightRanges, parseQuery, searchPosts, type SearchPost } from '../lib/search';
 
 function highlight(element: Element, value: string, terms: string[]) {
@@ -35,6 +36,8 @@ async function initializeSearch() {
   const empty = document.getElementById('search-empty')!;
   const pagination = document.getElementById('search-pagination')!;
   const cardTemplate = document.getElementById('search-card-template') as HTMLTemplateElement | null;
+  const ensureRegular = createFontFallback('400');
+  const ensureSemibold = createFontFallback('600');
 
   const response = await fetch('/search.json');
   if (!response.ok) throw new Error('Unable to load search index');
@@ -44,7 +47,7 @@ async function initializeSearch() {
   let index = buildSearchIndex(posts);
   let bodyState: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   let query = '';
-  let currentPage = 1;
+  let requestedPage = 1;
 
   async function loadBodies() {
     bodyState = 'loading';
@@ -75,15 +78,21 @@ async function initializeSearch() {
     card.dataset.slug = post.slug;
     card.classList.remove('reveal');
     const title = card.querySelector<HTMLAnchorElement>('[data-post-title]')!;
+    ensureSemibold(post.title);
     highlight(title, post.title, terms);
     title.href = `/posts/${post.slug}/`;
     const description = card.querySelector('[data-post-description]')!;
-    if (!bodyHits.length || hit.descriptionHit) highlight(description, post.description, terms);
+    if (!bodyHits.length || hit.descriptionHit) {
+      ensureRegular(post.description);
+      highlight(description, post.description, terms);
+    }
     if (bodyHits.length) {
       // Keep the summary if another keyword was only found there.
       const excerpt = hit.descriptionHit ? description.cloneNode(false) as Element : description;
       excerpt.setAttribute('data-excerpt', '');
-      highlight(excerpt, bodyExcerpt(body, bodyHits), terms);
+      const snippet = bodyExcerpt(body, bodyHits);
+      ensureRegular(snippet);
+      highlight(excerpt, snippet, terms);
       if (excerpt !== description) description.after(excerpt);
     }
     const time = card.querySelector('time')!;
@@ -110,7 +119,7 @@ async function initializeSearch() {
     if (tag.selectedIndex < 0) tag.selectedIndex = 0;
     sort.value = query && params.get('sort') === 'date' ? 'date' : 'relevance';
     const page = Number(params.get('page') || '1');
-    currentPage = Number.isSafeInteger(page) && page > 0 ? page : 1;
+    requestedPage = Number.isSafeInteger(page) && page > 0 ? page : 1;
   }
 
   function updateLocation(mode: 'push' | 'replace') {
@@ -121,7 +130,7 @@ async function initializeSearch() {
     else url.searchParams.delete('tag');
     if (query && sort.value === 'date') url.searchParams.set('sort', 'date');
     else url.searchParams.delete('sort');
-    if (currentPage > 1) url.searchParams.set('page', String(currentPage));
+    if (requestedPage > 1) url.searchParams.set('page', String(requestedPage));
     else url.searchParams.delete('page');
     if (url.href !== window.location.href) {
       if (mode === 'push') history.pushState(null, '', url);
@@ -130,14 +139,16 @@ async function initializeSearch() {
   }
 
   function render(mode: 'push' | 'replace' = 'replace', initial = false) {
+    ensureRegular(input.value);
     const terms = parseQuery(query);
     const searching = terms.length > 0;
     if (searching && bodyState === 'idle') void loadBodies();
     const pending = searching && bodyState === 'loading';
     const matches = searchPosts(index, terms, tag.value, sort.value === 'date');
     const totalPages = Math.ceil(matches.length / POSTS_PER_PAGE);
-    // A bookmarked page may only exist after body matches are included.
-    if (!pending) currentPage = Math.min(currentPage, totalPages || 1);
+    // A metadata-only fallback can show fewer pages. Keep the requested page for retries.
+    const currentPage = pending ? requestedPage : Math.min(requestedPage, totalPages || 1);
+    if (!searching || bodyState === 'ready') requestedPage = currentPage;
     clear.hidden = !input.value;
     header.hidden = !searching;
     sort.hidden = matches.length < 2;
@@ -191,7 +202,7 @@ async function initializeSearch() {
   function changeQuery() {
     query = input.value.trim();
     if (!query) sort.value = 'relevance';
-    currentPage = 1;
+    requestedPage = 1;
     render();
   }
   function clearQuery() {
@@ -217,14 +228,14 @@ async function initializeSearch() {
   });
   for (const select of [tag, sort]) {
     select.addEventListener('change', () => {
-      currentPage = 1;
+      requestedPage = 1;
       render('push');
     });
   }
   pagination.addEventListener('pagination:change', (event) => {
     const page = (event as CustomEvent<{ page: number }>).detail.page;
-    if (page === currentPage) return;
-    currentPage = page;
+    if (page === requestedPage) return;
+    requestedPage = page;
     render('push');
     pagination.querySelector<HTMLAnchorElement>('a[aria-current="page"]')?.focus({ preventScroll: true });
     list.scrollIntoView({ block: 'start' });

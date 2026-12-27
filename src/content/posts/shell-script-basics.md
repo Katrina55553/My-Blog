@@ -5,8 +5,6 @@ tags: [Linux, Shell]
 description: Shell 脚本入门，涵盖变量、参数、条件判断、循环、算术运算、输入输出及综合实例。
 ---
 
-# Shell 脚本基础
-
 ## Hello World
 
 ```bash
